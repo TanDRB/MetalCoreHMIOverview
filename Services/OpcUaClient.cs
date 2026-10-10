@@ -6,11 +6,10 @@ using Opc.Ua;
 using Opc.Ua.Client;
 using ISession = Opc.Ua.Client.ISession;
 
-// SelectEndpoint / Session.Create bị đánh dấu obsolete ở bản 1.5.378 nhưng vẫn dùng được.
 #pragma warning disable CS0618
 namespace MetalCoreHMIOverview.Services
 {
-    /// <summary>Client OPC UA tới Kepware (SecurityPolicy None): giữ một session và tự kết nối lại khi mất.</summary>
+
     public sealed class OpcUaClient : IOpcUaClient
     {
         private readonly OpcUaOptions _opt;
@@ -33,7 +32,6 @@ namespace MetalCoreHMIOverview.Services
         public bool IsConnected => _session?.Connected == true;
         public string? LastError { get; private set; }
 
-        /// <summary>Đăng ký toàn bộ tag với Kepware (subscription) và trả về giá trị mới nhất của từng tag.</summary>
         public async Task<IReadOnlyList<OpcReadResult>> ReadAsync(IReadOnlyList<TagDefinition> tags, CancellationToken ct)
         {
             var now = DateTime.UtcNow;

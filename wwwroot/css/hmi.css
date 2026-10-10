@@ -273,6 +273,8 @@ body {
     box-shadow: 0 12px 28px rgba(20, 33, 61, .25);
     display: none;
     z-index: 50;
+    max-height: 70vh;
+    overflow-y: auto;
 }
 
 .screen-menu.open .screen-menu-list {
@@ -322,11 +324,6 @@ body {
     .hmi-header {
         padding: clamp(6px, 1.2vh, 14px) 24px;
     }
-}
-
-.screen-menu-list {
-    max-height: 70vh;
-    overflow-y: auto;
 }
 
 .header-right {
@@ -384,4 +381,9 @@ body {
 
 .hmi-header .hmi-title {
     font-family: "Times New Roman", Times, "Liberation Serif", serif;
+}
+
+.hmi-error {
+    padding: 24px;
+    color: var(--text);
 }

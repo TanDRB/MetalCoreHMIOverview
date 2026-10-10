@@ -4,7 +4,7 @@ using MetalCoreHMIOverview.Models.Entities;
 
 namespace MetalCoreHMIOverview.Services
 {
-    /// <summary>Bộ nhớ đệm giá trị mới nhất của từng tag (giao diện đọc từ đây, không chờ SQL).</summary>
+
     public interface ITagCache
     {
         void Update(IEnumerable<TagDefinition> tags, IEnumerable<OpcReadResult> results);
@@ -12,10 +12,8 @@ namespace MetalCoreHMIOverview.Services
         DateTime? LastReadUtc { get; }
         int TagCount { get; }
 
-        /// <summary>Tăng mỗi khi có giá trị hoặc chất lượng của bất kỳ tag nào thay đổi.</summary>
         long Version { get; }
 
-        /// <summary>Chờ đến khi Version khác lastVersion (hoặc hết timeout) rồi trả về Version hiện tại.</summary>
         Task<long> WaitForChangeAsync(long lastVersion, TimeSpan timeout, CancellationToken ct);
     }
 
@@ -40,7 +38,6 @@ namespace MetalCoreHMIOverview.Services
             {
                 if (!map.TryGetValue(raw.TagId, out var t)) continue;
 
-                // Kepware trả Bad kèm giá trị rỗng: giữ lại giá trị đã biết gần nhất để vẫn hiển thị
                 var r = raw;
                 if (r.Value == null && _values.TryGetValue(r.TagId, out var prev) && prev.Value != null)
                     r = new OpcReadResult(r.TagId, prev.Value, false, prev.TimestampUtc);

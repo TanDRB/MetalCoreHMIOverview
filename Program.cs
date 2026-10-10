@@ -6,7 +6,6 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// appsettings.Local.json (không đưa lên git) chứa mật khẩu SQL Server, xem appsettings.Local.example.json
 builder.Configuration.AddJsonFile(
     new Microsoft.Extensions.FileProviders.PhysicalFileProvider(builder.Environment.ContentRootPath),
     "appsettings.Local.json", optional: true, reloadOnChange: true);
@@ -28,7 +27,6 @@ builder.Services.AddHostedService<OpcUaPollingWorker>();
 
 var app = builder.Build();
 
-// Nếu SQL Server chưa sẵn sàng thì chỉ ghi log, ứng dụng vẫn chạy
 using (var scope = app.Services.CreateScope())
 {
     var log = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();

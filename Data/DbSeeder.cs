@@ -3,10 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MetalCoreHMIOverview.Data
 {
-    /// <summary>
-    /// Tạo tag ban đầu cho 8 máy khi bảng TagDefinitions còn trống. NodeId theo channel "Metalcore" trong Kepware:
-    /// CTL.on#N (trạng thái), CTL.Temp#N (nhiệt độ), viscosity#N-S.PPM / .VISCOSITY TC / .VISCOSITY TT (máy N, công đoạn S).
-    /// </summary>
+
     public static class DbSeeder
     {
         public const int MachineCount = 8;

@@ -255,9 +255,6 @@
 
 .t-std-val {
     font-size: min(7.2cqw, 9.4cqh);
-}
-
-.t-std-val {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -265,28 +262,10 @@
     white-space: nowrap;
 }
 
-.t-std-n {
-    font-size: min(13cqw, 18cqh);
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-}
-
-.t-std-tol {
-    font-size: min(7cqw, 9.4cqh);
-    font-weight: 800;
-}
-
 .t-std .t-label,
 .t-act .t-label {
     font-size: min(4.8cqw, 6cqh);
-}
-
-.t-std-n {
-    font-size: min(14.5cqw, 20cqh);
-}
-
-.t-std-tol {
-    font-size: min(7.8cqw, 10cqh);
+    flex: none;
 }
 
 .t-act-val b {
@@ -318,43 +297,20 @@
 }
 
 .t-std-n {
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
     font-size: min(12.5cqw, 17cqh);
     white-space: nowrap;
 }
 
 .t-std-tol {
+    font-weight: 800;
     font-size: min(9cqw, 12cqh);
+    margin-top: .08em;
 }
 
 .t-std-n {
     font-size: min(15cqw, 20cqh);
-}
-
-.t-std-n small {
-    font-size: .5em;
-    font-weight: 800;
-    margin-left: .12em;
-}
-
-.t-std,
-.t-act {
-    justify-content: flex-start;
-    gap: 0;
-    padding-top: 3cqh;
-}
-
-.t-std .t-label,
-.t-act .t-label {
-    flex: none;
-}
-
-.t-std-val,
-.t-act-val {
-    flex: none;
-    margin-block: auto;
-}
-
-.t-std-n {
     position: relative;
     display: inline-block;
     text-align: center;
@@ -370,15 +326,20 @@
     font-weight: 800;
 }
 
-.t-std-tol {
-    margin-top: .08em;
+.t-std,
+.t-act {
+    justify-content: flex-start;
+    gap: 0;
+    padding-top: 3cqh;
+    min-width: 0;
+}
+
+.t-std-val,
+.t-act-val {
+    flex: none;
+    margin-block: auto;
 }
 
 .t-body {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-}
-
-.t-std,
-.t-act {
-    min-width: 0;
 }

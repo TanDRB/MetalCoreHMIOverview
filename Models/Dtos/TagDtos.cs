@@ -16,7 +16,6 @@ namespace MetalCoreHMIOverview.Models.Dtos
         public bool IsGood { get; set; }
         public DateTime TimestampUtc { get; set; }
 
-        /// <summary>OK / NG (chỉ có với Metric = Actual và có đủ chuẩn, dung sai).</summary>
         public string? Result =>
             Metric == TagMetric.Actual && Value.HasValue && Standard.HasValue && Tolerance.HasValue
                 ? (Math.Abs(Value.Value - Standard.Value) <= Tolerance.Value + 1e-9 ? "OK" : "NG")

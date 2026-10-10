@@ -25,7 +25,6 @@ namespace MetalCoreHMIOverview.Services
         {
             var all = _cache.GetAll();
 
-            // Giá trị chuẩn đọc được từ PLC (VISCOSITY TC) thay cho giá trị chuẩn cấu hình sẵn
             var plcStandard = all
                 .Where(v => v.Metric == TagMetric.Standard && v.Value.HasValue)
                 .ToDictionary(v => (v.MachineNo, v.Section), v => v.Value);

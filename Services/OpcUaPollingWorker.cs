@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 
 namespace MetalCoreHMIOverview.Services
 {
-    /// <summary>Đọc tag từ Kepware theo chu kỳ, cập nhật cache và ghi lịch sử vào SQL Server.</summary>
+
     public class OpcUaPollingWorker : BackgroundService
     {
         private readonly IServiceScopeFactory _scopes;
@@ -94,7 +94,6 @@ namespace MetalCoreHMIOverview.Services
             }
         }
 
-        /// <summary>Nạp giá trị cuối cùng từ SQL Server để có số hiển thị ngay cả khi Kepware chưa trả dữ liệu (tag Bad).</summary>
         private async Task SeedLastKnownAsync(IServiceScope scope, List<TagDefinition> tags, CancellationToken ct)
         {
             try
@@ -121,7 +120,7 @@ namespace MetalCoreHMIOverview.Services
             }
             catch (Exception ex)
             {
-                // Giữ lại để ghi lần sau; giới hạn 50.000 bản ghi để bộ nhớ không phình khi SQL Server tắt
+
                 _log.LogWarning("Ghi SQL Server lỗi: {Message}", ex.Message);
                 if (pending.Count > 50_000) pending.RemoveRange(0, pending.Count - 50_000);
             }
