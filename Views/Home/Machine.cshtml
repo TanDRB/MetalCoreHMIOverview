@@ -4,7 +4,6 @@
     ViewData["Heading"] = $"SƠN GANG CẦU #{no:00}";
     ViewData["BodyClass"] = "mach";
     ViewData["Css"] = "machine";
-
     var cards = new[]
     {
         (Key: "c1", Label: "CHEMLOK", Name: "205", Metric: "Viscosity (s)", Unit: "s"),
@@ -27,19 +26,16 @@
                 </div>
                 <span class="m-metric">@c.Metric</span>
             </div>
-
             <div class="m-std">
                 <span class="m-key">TIÊU CHUẨN</span>
                 <div class="m-std-val">
                     <b>--<small>@c.Unit</small></b>
                 </div>
             </div>
-
             <div class="m-actual is-na">
                 <span class="m-key">THỰC TẾ</span>
                 <span class="m-value"><b>--</b><small>@c.Unit</small></span>
             </div>
-
             <div class="m-result is-na">--</div>
         </section>
     }

@@ -31,7 +31,6 @@ namespace MetalCoreHMIOverview.Controllers.Api
             Response.Headers.ContentType = "text/event-stream";
             Response.Headers.CacheControl = "no-cache";
             Response.Headers["X-Accel-Buffering"] = "no";
-
             var version = -1L;
             try
             {

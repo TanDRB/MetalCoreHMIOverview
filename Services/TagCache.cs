@@ -4,7 +4,6 @@ using MetalCoreHMIOverview.Models.Entities;
 
 namespace MetalCoreHMIOverview.Services
 {
-
     public interface ITagCache
     {
         void Update(IEnumerable<TagDefinition> tags, IEnumerable<OpcReadResult> results);
@@ -33,19 +32,15 @@ namespace MetalCoreHMIOverview.Services
         {
             var map = tags.ToDictionary(t => t.Id);
             var changed = false;
-
             foreach (var raw in results)
             {
                 if (!map.TryGetValue(raw.TagId, out var t)) continue;
-
                 var r = raw;
                 if (r.Value == null && _values.TryGetValue(r.TagId, out var prev) && prev.Value != null)
                     r = new OpcReadResult(r.TagId, prev.Value, false, prev.TimestampUtc);
-
                 if (!_values.TryGetValue(r.TagId, out var old) || old.Value != r.Value || old.IsGood != r.IsGood
                     || old.Standard != t.Standard || old.Tolerance != t.Tolerance)
                     changed = true;
-
                 _values[r.TagId] = new TagValueDto
                 {
                     TagId = t.Id,
@@ -62,10 +57,8 @@ namespace MetalCoreHMIOverview.Services
                 };
                 Interlocked.Exchange(ref _lastTicks, Math.Max(Interlocked.Read(ref _lastTicks), raw.TimestampUtc.Ticks));
             }
-
             foreach (var id in _values.Keys.Where(id => !map.ContainsKey(id)))
                 if (_values.TryRemove(id, out _)) changed = true;
-
             if (changed) Signal();
         }
 
@@ -80,7 +73,6 @@ namespace MetalCoreHMIOverview.Services
                 if (Version != lastVersion) return Version;
                 waiter = _changed.Task;
             }
-
             await Task.WhenAny(waiter, Task.Delay(timeout, ct));
             ct.ThrowIfCancellationRequested();
             return Version;

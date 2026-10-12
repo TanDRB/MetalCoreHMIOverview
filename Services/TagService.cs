@@ -24,15 +24,13 @@ namespace MetalCoreHMIOverview.Services
         public IReadOnlyList<TagValueDto> GetLatest(int? machineNo = null, string? section = null)
         {
             var all = _cache.GetAll();
-
             var plcStandard = all
                 .Where(v => v.Metric == TagMetric.Standard && v.Value.HasValue)
                 .ToDictionary(v => (v.MachineNo, v.Section), v => v.Value);
-            foreach (var v in all.Where(v => v.Metric == TagMetric.Actual))
-                if (plcStandard.TryGetValue((v.MachineNo, v.Section), out var std))
-                    v.Standard = std;
-
-            IEnumerable<TagValueDto> q = all;
+            IEnumerable<TagValueDto> q = all.Select(v =>
+                v.Metric == TagMetric.Actual && plcStandard.TryGetValue((v.MachineNo, v.Section), out var std)
+                    ? v with { Standard = std }
+                    : v);
             if (machineNo.HasValue) q = q.Where(v => v.MachineNo == machineNo.Value);
             if (!string.IsNullOrWhiteSpace(section)) q = q.Where(v => v.Section.Equals(section, StringComparison.OrdinalIgnoreCase));
             return q.ToList();
@@ -43,7 +41,6 @@ namespace MetalCoreHMIOverview.Services
             var to = toUtc ?? DateTime.UtcNow;
             var from = fromUtc ?? to.AddHours(-1);
             take = Math.Clamp(take, 1, 5000);
-
             var rows = await _readings.GetHistoryAsync(tagId, from, to, take, ct);
             return rows.Select(r => new TagReadingDto { TimestampUtc = r.TimestampUtc, Value = r.Value, IsGood = r.IsGood }).ToList();
         }

@@ -3,7 +3,6 @@
 
     var menu = document.getElementById('screen-menu');
     var menuBtn = menu && menu.querySelector('.screen-menu-btn');
-
     function setMenuOpen(open) {
         if (!menu) return;
         menu.classList.toggle('open', open);
@@ -25,7 +24,6 @@
         var supported = !!(root.requestFullscreen || root.webkitRequestFullscreen);
         var isFullscreen = function () { return !!(document.fullscreenElement || document.webkitFullscreenElement); };
         var ignore = function () { };
-
         if (!supported) {
             fsBtn.style.display = 'none';
         } else {
@@ -56,7 +54,6 @@
         var cur = document.querySelector('.screen-menu-cur');
         var newCur = from.querySelector('.screen-menu-cur');
         if (cur && newCur) cur.textContent = newCur.textContent;
-
         var items = document.querySelectorAll('.screen-menu-list li');
         var newItems = from.querySelectorAll('.screen-menu-list li');
         items.forEach(function (li, i) {
@@ -71,7 +68,6 @@
         var newMain = doc.querySelector('.hmi > main');
         var oldMain = document.querySelector('.hmi > main');
         if (!newMain || !oldMain) throw new Error('layout');
-
         var newCss = doc.getElementById('page-css');
         var oldCss = document.getElementById('page-css');
         var cssReady = Promise.resolve();
@@ -81,13 +77,11 @@
                 link.id = 'page-css';
             });
         }
-
         return cssReady.then(function () {
             document.title = doc.title;
             document.body.className = doc.body.className;
             if (doc.body.dataset.machine) document.body.dataset.machine = doc.body.dataset.machine;
             else delete document.body.dataset.machine;
-
             document.querySelector('.hmi-title').textContent = doc.querySelector('.hmi-title').textContent;
             copyMenuState(doc);
             oldMain.replaceWith(document.importNode(newMain, true));

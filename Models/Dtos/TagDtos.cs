@@ -2,7 +2,7 @@ using MetalCoreHMIOverview.Models.Entities;
 
 namespace MetalCoreHMIOverview.Models.Dtos
 {
-    public class TagValueDto
+    public record TagValueDto
     {
         public int TagId { get; set; }
         public string Name { get; set; } = string.Empty;

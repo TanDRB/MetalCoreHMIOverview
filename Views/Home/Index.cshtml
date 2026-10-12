@@ -6,7 +6,7 @@
 }
 
 <main class="t-grid">
-    @for (var m = 1; m <= 8; m++)
+    @for (var m = 1; m <= MachineConfig.Count; m++)
     {
         <section class="t-card" data-machine="@m">
             <div class="t-head">
@@ -16,7 +16,6 @@
                 </div>
                 <span class="t-start is-off"><i class="dot"></i>OFFLINE</span>
             </div>
-
             <div class="t-body">
                 <div class="t-std">
                     <span class="t-label">TIÊU CHUẨN</span>
@@ -27,7 +26,6 @@
                     <span class="t-act-val"><b>--</b><small>°C</small></span>
                 </div>
             </div>
-
             <div class="t-result">
                 <span class="t-label">KẾT QUẢ</span>
                 <span class="t-pill t-na">

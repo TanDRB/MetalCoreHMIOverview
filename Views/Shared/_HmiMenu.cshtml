@@ -4,11 +4,10 @@
         ("Index",     null, "Metalcore HMI Overview", "MetalCore  Overview"),
         ("Viscosity", null, "Viscosity Controller Overview", "Viscosity"),
     };
-    for (var i = 1; i <= 8; i++)
+    for (var i = 1; i <= MachineConfig.Count; i++)
     {
         pages.Add(("Machine", i, $"Sơn gang cầu #{i:00}", $"MetalCore #{i:00}"));
     }
-
     var current = ViewContext.RouteData.Values["action"]?.ToString() ?? "Index";
     var currentId = int.TryParse(ViewContext.RouteData.Values["id"]?.ToString(), out var cid) ? cid : 1;
     bool IsActive((string Action, int? Id, string Title, string Short) p) =>

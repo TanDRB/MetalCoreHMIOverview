@@ -4,17 +4,14 @@
     var NA = '--';
     var METRIC = { status: 0, pressure: 1, actual: 2, standard: 3 };
     var MIN_FIT_PADDING = 12;
-
     var page = null;
     var apply = null;
     var fit = null;
     var machineNo = 1;
     var source = null;
-
     function isNumber(v) { return v !== null && v !== undefined && !isNaN(v); }
     function num(v, decimals) { return isNumber(v) ? Number(v).toFixed(decimals).replace('.', ',') : NA; }
     function shortNum(v) { return isNumber(v) ? (v % 1 === 0 ? String(v) : Number(v).toFixed(1)).replace('.', ',') : NA; }
-
     function $(root, selector) { return root ? root.querySelector(selector) : null; }
     function setText(el, text) { if (el) el.textContent = text; }
     function setClass(el, base, extra) { if (el) el.className = (base + ' ' + extra).trim(); }
@@ -32,7 +29,6 @@
     function key(machine, section, metric) { return machine + '|' + section + '|' + metric; }
     function hasValue(tag) { return !!tag && isNumber(tag.value); }
     function resultLabel(state) { return state === 'na' ? NA : state === 'ng' ? 'NG' : 'OK'; }
-
     function stateOf(tag) {
         if (!hasValue(tag) || !tag.result) return 'na';
         return tag.result === 'NG' ? 'ng' : 'ok';
@@ -55,20 +51,16 @@
             var temperature = tags[key(machine, 'Temperature', METRIC.actual)];
             var state = temperatureStateOf(temperature);
             var status = machineStatus(tags[key(machine, 'Machine', METRIC.status)]);
-
             var start = $(card, '.t-start');
             setClass(start, 't-start', status.on ? '' : 'is-off');
             setLastText(start, status.text);
-
             if (temperature && isNumber(temperature.standard) && isNumber(temperature.tolerance)) {
                 setFirstText($(card, '.t-std-n'), shortNum(temperature.standard));
                 setText($(card, '.t-std-n small'), temperature.unit || '°C');
                 setText($(card, '.t-std-tol'), '± ' + shortNum(temperature.tolerance));
             }
-
             setClass($(card, '.t-act'), 't-act', 't-' + state);
             setText($(card, '.t-act-val b'), hasValue(temperature) ? num(temperature.value, 0) : NA);
-
             var pill = $(card, '.t-pill');
             setClass(pill, 't-pill', 't-' + state);
             setLastText(pill, resultLabel(state));
@@ -82,7 +74,6 @@
         document.querySelectorAll('.v-row').forEach(function (row) {
             var machine = +row.dataset.machine;
             var status = machineStatus(tags[key(machine, 'Machine', METRIC.status)]);
-
             row.querySelectorAll('.v-stage').forEach(function (stage) {
                 var section = stage.classList.contains('s1') ? 'Stage1' : 'Stage2';
                 var actual = tags[key(machine, section, METRIC.actual)];
@@ -91,22 +82,16 @@
                 var state = stateOf(actual);
                 var hasStandard = hasValue(standard);
                 var cell = function (label) { return $(stage, '.v-cell[data-label="' + label + '"]'); };
-
                 var statusBox = $(cell('STATUS'), '.v-box');
                 setClass(statusBox, 'v-box', status.on ? 'v-ok' : 'v-na');
                 setLastText(statusBox, status.text);
-
                 setText($(cell('PRESSURE'), 'b'), hasValue(pressure) ? num(pressure.value, 0) : NA);
-
                 setText($(cell('TIÊU CHUẨN'), 'b'), hasStandard ? num(standard.value, 1) : NA);
                 setText($(cell('TIÊU CHUẨN'), 'small'), hasStandard && actual ? '(±' + num(actual.tolerance, 1) + ')' : '');
-
                 setClass($(cell('THỰC TẾ'), '.v-box'), 'v-box v-actual', 'is-' + state);
                 setText($(cell('THỰC TẾ'), 'b'), hasValue(actual) ? num(actual.value, 1) : NA);
-
                 var diff = hasValue(actual) && hasStandard ? Math.round((actual.value - standard.value) * 10) / 10 : null;
                 setText($(cell('DIFF.'), 'b'), diff === null ? NA : (diff > 0 ? '+' : '') + num(diff, 1));
-
                 var result = $(cell('KẾT QUẢ'), '.v-box');
                 setClass(result, 'v-box', state === 'ok' ? 'v-ok' : state === 'ng' ? 'v-ng' : 'v-na');
                 setLastText(result, resultLabel(state));
@@ -114,22 +99,18 @@
         });
     }
 
-
     function applyMachine(tags) {
         var cards = [
             { cls: 'c1', actual: key(machineNo, 'Stage1', METRIC.actual), standard: key(machineNo, 'Stage1', METRIC.standard), decimals: 1 },
             { cls: 'c2', actual: key(machineNo, 'Stage2', METRIC.actual), standard: key(machineNo, 'Stage2', METRIC.standard), decimals: 1 },
             { cls: 'c3', actual: key(machineNo, 'Temperature', METRIC.actual), standard: null, decimals: 0 }
         ];
-
         cards.forEach(function (c) {
             var card = $(document, '.m-card.' + c.cls);
             if (!card) return;
-
             var actual = tags[c.actual];
             var isTemperature = c.standard === null;
             var state = isTemperature ? temperatureStateOf(actual) : stateOf(actual);
-
             var standardValue = null;
             if (isTemperature) {
                 if (actual && isNumber(actual.standard)) standardValue = actual.standard;
@@ -138,16 +119,13 @@
             }
             var showStandard = standardValue !== null && actual && isNumber(actual.tolerance);
             setFirstText($(card, '.m-std-val b'), showStandard ? num(standardValue, c.decimals) + ' ± ' + num(actual.tolerance, c.decimals) : NA);
-
             setClass($(card, '.m-actual'), 'm-actual', 'is-' + state);
             setText($(card, '.m-value b'), hasValue(actual) ? num(actual.value, c.decimals) : NA);
-
             var result = $(card, '.m-result');
             setClass(result, 'm-result', 'is-' + state);
             setText(result, resultLabel(state));
         });
     }
-
 
     function hideUnitsOfEmptyValues() {
         document.querySelectorAll('b + small').forEach(function (unit) {
@@ -192,15 +170,12 @@
             source.close();
             source = null;
         }
-
         var classes = document.body.classList;
         page = classes.contains('ovw') ? 'ovw' : classes.contains('visc') ? 'visc' : classes.contains('mach') ? 'mach' : null;
         if (!page || !window.EventSource) return;
-
         apply = { ovw: applyOverview, visc: applyViscosity, mach: applyMachine }[page];
         fit = { ovw: ['.t-act-val', '.t-act'], visc: ['.v-val', '.v-box'], mach: ['.m-value', '.m-actual'] }[page];
         machineNo = +(document.body.dataset.machine || 1);
-
         showNoData();
         source = new EventSource('/api/tags/stream');
         source.onmessage = onMessage;

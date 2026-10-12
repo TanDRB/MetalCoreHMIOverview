@@ -7,14 +7,16 @@ using Microsoft.Extensions.Options;
 
 namespace MetalCoreHMIOverview.Services
 {
-
     public class OpcUaPollingWorker : BackgroundService
     {
+        private const int MaxPendingReadings = 50_000;
+
         private readonly IServiceScopeFactory _scopes;
         private readonly IOpcUaClient _opc;
         private readonly ITagCache _cache;
         private readonly OpcUaOptions _opt;
         private readonly ILogger<OpcUaPollingWorker> _log;
+        private readonly Dictionary<int, (double Value, DateTime At)> _lastSaved = new();
 
         public OpcUaPollingWorker(IServiceScopeFactory scopes, IOpcUaClient opc, ITagCache cache,
             IOptions<OpcUaOptions> options, ILogger<OpcUaPollingWorker> log)
@@ -29,12 +31,12 @@ namespace MetalCoreHMIOverview.Services
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             var tags = new List<TagDefinition>();
+            var scales = new Dictionary<int, double>();
             var nextReload = DateTime.MinValue;
             var nextPersist = DateTime.UtcNow.AddSeconds(_opt.PersistIntervalSec);
             var nextCleanup = DateTime.UtcNow.AddMinutes(1);
             var pending = new List<TagReading>();
             var seeded = false;
-
             while (!stoppingToken.IsCancellationRequested)
             {
                 try
@@ -43,8 +45,8 @@ namespace MetalCoreHMIOverview.Services
                     {
                         using var scope = _scopes.CreateScope();
                         tags = await LoadTagsAsync(scope, stoppingToken);
+                        scales = tags.ToDictionary(t => t.Id, t => t.Scale);
                         _cache.Update(tags, tags.Select(t => new OpcReadResult(t.Id, null, false, DateTime.UtcNow)));
-
                         if (!seeded)
                         {
                             seeded = true;
@@ -52,30 +54,19 @@ namespace MetalCoreHMIOverview.Services
                         }
                         nextReload = DateTime.UtcNow.AddSeconds(_opt.ReloadTagsIntervalSec);
                     }
-
                     var raw = await _opc.ReadAsync(tags, stoppingToken);
-                    var scale = tags.ToDictionary(t => t.Id, t => t.Scale);
                     var results = raw
-                        .Select(r => r.Value.HasValue && scale.TryGetValue(r.TagId, out var k) && k != 1
+                        .Select(r => r.Value.HasValue && scales.TryGetValue(r.TagId, out var k) && k != 1
                             ? r with { Value = Math.Round(r.Value.Value * k, 4) }
                             : r)
                         .ToList();
                     _cache.Update(tags, results);
-
-                    pending.AddRange(results.Where(r => r.Value.HasValue).Select(r => new TagReading
-                    {
-                        TagDefinitionId = r.TagId,
-                        Value = r.Value,
-                        IsGood = r.IsGood,
-                        TimestampUtc = r.TimestampUtc
-                    }));
-
+                    CollectChangedReadings(results, pending);
                     if (DateTime.UtcNow >= nextPersist)
                     {
                         nextPersist = DateTime.UtcNow.AddSeconds(_opt.PersistIntervalSec);
                         await PersistAsync(pending, stoppingToken);
                     }
-
                     if (_opt.RetentionDays > 0 && DateTime.UtcNow >= nextCleanup)
                     {
                         nextCleanup = DateTime.UtcNow.AddHours(1);
@@ -90,9 +81,29 @@ namespace MetalCoreHMIOverview.Services
                 {
                     _log.LogError(ex, "Lỗi vòng đọc dữ liệu");
                 }
-
                 try { await Task.Delay(_opt.PollIntervalMs, stoppingToken); }
                 catch (OperationCanceledException) { break; }
+            }
+        }
+
+        private void CollectChangedReadings(IEnumerable<OpcReadResult> results, List<TagReading> pending)
+        {
+            var heartbeat = TimeSpan.FromSeconds(_opt.HistoryHeartbeatSec);
+            foreach (var r in results)
+            {
+                if (!r.Value.HasValue) continue;
+                var changed = !_lastSaved.TryGetValue(r.TagId, out var last)
+                    || last.Value != r.Value.Value
+                    || r.TimestampUtc - last.At >= heartbeat;
+                if (!changed) continue;
+                _lastSaved[r.TagId] = (r.Value.Value, r.TimestampUtc);
+                pending.Add(new TagReading
+                {
+                    TagDefinitionId = r.TagId,
+                    Value = r.Value,
+                    IsGood = r.IsGood,
+                    TimestampUtc = r.TimestampUtc
+                });
             }
         }
 
@@ -107,7 +118,6 @@ namespace MetalCoreHMIOverview.Services
             {
                 _log.LogWarning("Không đọc được danh sách tag từ database, dùng danh sách mặc định: {Message}", ex.Message);
             }
-
             return DbSeeder.DefaultTags();
         }
 
@@ -137,9 +147,8 @@ namespace MetalCoreHMIOverview.Services
             }
             catch (Exception ex)
             {
-
                 _log.LogWarning("Ghi SQL Server lỗi: {Message}", ex.Message);
-                if (pending.Count > 50_000) pending.RemoveRange(0, pending.Count - 50_000);
+                if (pending.Count > MaxPendingReadings) pending.RemoveRange(0, pending.Count - MaxPendingReadings);
             }
         }
     }

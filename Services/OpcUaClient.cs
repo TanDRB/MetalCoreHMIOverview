@@ -9,7 +9,6 @@ using ISession = Opc.Ua.Client.ISession;
 #pragma warning disable CS0618
 namespace MetalCoreHMIOverview.Services
 {
-
     public sealed class OpcUaClient : IOpcUaClient
     {
         private readonly OpcUaOptions _opt;
@@ -21,6 +20,7 @@ namespace MetalCoreHMIOverview.Services
         private Subscription? _subscription;
         private ISession? _subscriptionSession;
         private string _tagKey = string.Empty;
+        private IReadOnlyList<TagDefinition>? _tagsRef;
         private readonly System.Collections.Concurrent.ConcurrentDictionary<int, OpcReadResult> _latest = new();
 
         public OpcUaClient(IOptions<OpcUaOptions> options, ILogger<OpcUaClient> log)
@@ -36,15 +36,17 @@ namespace MetalCoreHMIOverview.Services
         {
             var now = DateTime.UtcNow;
             if (tags.Count == 0) return Array.Empty<OpcReadResult>();
-
             try
             {
                 var session = await EnsureConnectedAsync(ct);
-
-                var key = string.Join('|', tags.Select(t => $"{t.Id}:{t.NodeId}"));
-                if (_subscription == null || key != _tagKey || !ReferenceEquals(session, _subscriptionSession))
-                    await RebuildSubscriptionAsync(session, tags, key, ct);
-
+                var sessionChanged = !ReferenceEquals(session, _subscriptionSession);
+                if (_subscription == null || sessionChanged || !ReferenceEquals(tags, _tagsRef))
+                {
+                    var key = string.Join('|', tags.Select(t => $"{t.Id}:{t.NodeId}"));
+                    if (_subscription == null || sessionChanged || key != _tagKey)
+                        await RebuildSubscriptionAsync(session, tags, key, ct);
+                    _tagsRef = tags;
+                }
                 LastError = null;
                 return tags
                     .Select(t => _latest.TryGetValue(t.Id, out var r) ? r : new OpcReadResult(t.Id, null, false, now))
@@ -56,7 +58,6 @@ namespace MetalCoreHMIOverview.Services
                 LastError = ex.Message;
                 _log.LogWarning("OPC UA lỗi: {Message}", ex.Message);
                 await DropSessionAsync();
-
                 return tags.Select(t => new OpcReadResult(t.Id, null, false, now)).ToList();
             }
         }
@@ -65,7 +66,6 @@ namespace MetalCoreHMIOverview.Services
         {
             await RemoveSubscriptionAsync();
             _latest.Clear();
-
             var sub = new Subscription(session.DefaultSubscription)
             {
                 PublishingInterval = _opt.PollIntervalMs,
@@ -74,7 +74,6 @@ namespace MetalCoreHMIOverview.Services
                 PublishingEnabled = true,
                 DisplayName = "MetalCoreHMI"
             };
-
             foreach (var t in tags)
             {
                 var item = new MonitoredItem(sub.DefaultItem)
@@ -89,10 +88,8 @@ namespace MetalCoreHMIOverview.Services
                 item.Notification += OnNotification;
                 sub.AddItem(item);
             }
-
             session.AddSubscription(sub);
             await sub.CreateAsync(ct);
-
             _subscription = sub;
             _subscriptionSession = session;
             _tagKey = key;
@@ -116,6 +113,7 @@ namespace MetalCoreHMIOverview.Services
             _subscription = null;
             _subscriptionSession = null;
             _tagKey = string.Empty;
+            _tagsRef = null;
             if (sub == null) return;
             try { if (ses != null && ses.Connected) await ses.RemoveSubscriptionAsync(sub); } catch { }
             try { sub.Dispose(); } catch { }
@@ -125,7 +123,6 @@ namespace MetalCoreHMIOverview.Services
         {
             var session = await EnsureConnectedAsync(ct);
             var start = string.IsNullOrWhiteSpace(nodeId) ? ObjectIds.ObjectsFolder : NodeId.Parse(nodeId);
-
             var request = new BrowseDescriptionCollection
             {
                 new BrowseDescription
@@ -138,10 +135,8 @@ namespace MetalCoreHMIOverview.Services
                     ResultMask = (uint)BrowseResultMask.All
                 }
             };
-
             var response = await session.BrowseAsync(null, null, 0, request, ct);
             var refs = response.Results.Count > 0 ? response.Results[0].References : new ReferenceDescriptionCollection();
-
             return refs.Select(r => new OpcNodeDto(
                 ExpandedNodeId.ToNodeId(r.NodeId, session.NamespaceUris).ToString(),
                 r.DisplayName.Text,
@@ -152,28 +147,21 @@ namespace MetalCoreHMIOverview.Services
         private async Task<ISession> EnsureConnectedAsync(CancellationToken ct)
         {
             if (_session is { Connected: true }) return _session;
-
             await _gate.WaitAsync(ct);
             try
             {
                 if (_session is { Connected: true }) return _session;
                 await DropSessionAsync();
-
                 _config ??= await BuildConfigurationAsync();
-
                 _log.LogInformation("Kết nối OPC UA: {Url}", _opt.EndpointUrl);
-
                 var endpointDesc = CoreClientUtils.SelectEndpoint(_config, _opt.EndpointUrl, useSecurity: false);
                 var endpoint = new ConfiguredEndpoint(null, endpointDesc, EndpointConfiguration.Create(_config));
-
                 IUserIdentity identity = string.IsNullOrWhiteSpace(_opt.Username)
                     ? new UserIdentity(new AnonymousIdentityToken())
                     : new UserIdentity(_opt.Username, System.Text.Encoding.UTF8.GetBytes(_opt.Password ?? string.Empty));
-
                 _session = await Session.Create(
                     _config, endpoint, false, _opt.ApplicationName,
                     (uint)_opt.SessionTimeoutMs, identity, null, ct);
-
                 _log.LogInformation("Đã kết nối OPC UA ({Url})", _opt.EndpointUrl);
                 return _session;
             }
@@ -187,7 +175,6 @@ namespace MetalCoreHMIOverview.Services
         {
             var pki = Path.Combine(AppContext.BaseDirectory, "pki");
             CertificateTrustList Store(string name) => new() { StoreType = "Directory", StorePath = Path.Combine(pki, name) };
-
             var config = new ApplicationConfiguration
             {
                 ApplicationName = _opt.ApplicationName,
@@ -211,7 +198,6 @@ namespace MetalCoreHMIOverview.Services
                 TransportQuotas = new TransportQuotas { OperationTimeout = 15000 },
                 ClientConfiguration = new ClientConfiguration { DefaultSessionTimeout = _opt.SessionTimeoutMs }
             };
-
             await config.ValidateAsync(ApplicationType.Client);
             config.CertificateValidator.CertificateValidation += (_, e) => e.Accept = true;
             return config;
