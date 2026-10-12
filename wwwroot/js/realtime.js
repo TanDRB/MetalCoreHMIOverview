@@ -5,9 +5,11 @@
     var METRIC = { status: 0, pressure: 1, actual: 2, standard: 3 };
     var MIN_FIT_PADDING = 12;
 
-    var classes = document.body.classList;
-    var page = classes.contains('ovw') ? 'ovw' : classes.contains('visc') ? 'visc' : classes.contains('mach') ? 'mach' : null;
-    if (!page || !window.EventSource) return;
+    var page = null;
+    var apply = null;
+    var fit = null;
+    var machineNo = 1;
+    var source = null;
 
     function isNumber(v) { return v !== null && v !== undefined && !isNaN(v); }
     function num(v, decimals) { return isNumber(v) ? Number(v).toFixed(decimals).replace('.', ',') : NA; }
@@ -112,7 +114,6 @@
         });
     }
 
-    var machineNo = +(document.body.dataset.machine || 1);
 
     function applyMachine(tags) {
         var cards = [
@@ -147,8 +148,6 @@
         });
     }
 
-    var apply = { ovw: applyOverview, visc: applyViscosity, mach: applyMachine }[page];
-    var fit = { ovw: ['.t-act-val', '.t-act'], visc: ['.v-val', '.v-box'], mach: ['.m-value', '.m-actual'] }[page];
 
     function hideUnitsOfEmptyValues() {
         document.querySelectorAll('b + small').forEach(function (unit) {
@@ -188,10 +187,27 @@
         fitValuesToCells();
     }
 
-    window.addEventListener('resize', fitValuesToCells);
-    showNoData();
+    function restart() {
+        if (source) {
+            source.close();
+            source = null;
+        }
 
-    var source = new EventSource('/api/tags/stream');
-    source.onmessage = onMessage;
-    source.onerror = showNoData;
+        var classes = document.body.classList;
+        page = classes.contains('ovw') ? 'ovw' : classes.contains('visc') ? 'visc' : classes.contains('mach') ? 'mach' : null;
+        if (!page || !window.EventSource) return;
+
+        apply = { ovw: applyOverview, visc: applyViscosity, mach: applyMachine }[page];
+        fit = { ovw: ['.t-act-val', '.t-act'], visc: ['.v-val', '.v-box'], mach: ['.m-value', '.m-actual'] }[page];
+        machineNo = +(document.body.dataset.machine || 1);
+
+        showNoData();
+        source = new EventSource('/api/tags/stream');
+        source.onmessage = onMessage;
+        source.onerror = showNoData;
+    }
+
+    window.hmiRealtime = { restart: restart };
+    window.addEventListener('resize', function () { if (page) fitValuesToCells(); });
+    restart();
 })();

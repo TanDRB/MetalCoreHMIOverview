@@ -1,3 +1,4 @@
+using MetalCoreHMIOverview.Data;
 using MetalCoreHMIOverview.Models.Dtos;
 using MetalCoreHMIOverview.Models.Entities;
 using MetalCoreHMIOverview.Models.Options;
@@ -41,7 +42,8 @@ namespace MetalCoreHMIOverview.Services
                     if (DateTime.UtcNow >= nextReload)
                     {
                         using var scope = _scopes.CreateScope();
-                        tags = await scope.ServiceProvider.GetRequiredService<ITagDefinitionRepository>().GetEnabledAsync(stoppingToken);
+                        tags = await LoadTagsAsync(scope, stoppingToken);
+                        _cache.Update(tags, tags.Select(t => new OpcReadResult(t.Id, null, false, DateTime.UtcNow)));
 
                         if (!seeded)
                         {
@@ -92,6 +94,21 @@ namespace MetalCoreHMIOverview.Services
                 try { await Task.Delay(_opt.PollIntervalMs, stoppingToken); }
                 catch (OperationCanceledException) { break; }
             }
+        }
+
+        private async Task<List<TagDefinition>> LoadTagsAsync(IServiceScope scope, CancellationToken ct)
+        {
+            try
+            {
+                var tags = await scope.ServiceProvider.GetRequiredService<ITagDefinitionRepository>().GetEnabledAsync(ct);
+                if (tags.Count > 0) return tags;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _log.LogWarning("Không đọc được danh sách tag từ database, dùng danh sách mặc định: {Message}", ex.Message);
+            }
+
+            return DbSeeder.DefaultTags();
         }
 
         private async Task SeedLastKnownAsync(IServiceScope scope, List<TagDefinition> tags, CancellationToken ct)

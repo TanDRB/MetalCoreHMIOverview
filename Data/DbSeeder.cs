@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MetalCoreHMIOverview.Data
 {
-
     public static class DbSeeder
     {
         public const int MachineCount = 8;
@@ -13,6 +12,12 @@ namespace MetalCoreHMIOverview.Data
         {
             if (await db.TagDefinitions.AnyAsync(ct)) return;
 
+            db.TagDefinitions.AddRange(DefaultTags());
+            await db.SaveChangesAsync(ct);
+        }
+
+        public static List<TagDefinition> DefaultTags()
+        {
             var list = new List<TagDefinition>();
             for (var m = 1; m <= MachineCount; m++)
             {
@@ -34,8 +39,8 @@ namespace MetalCoreHMIOverview.Data
                 }
             }
 
-            db.TagDefinitions.AddRange(list);
-            await db.SaveChangesAsync(ct);
+            for (var i = 0; i < list.Count; i++) list[i].Id = i + 1;
+            return list;
         }
     }
 }

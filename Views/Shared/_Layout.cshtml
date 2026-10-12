@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="~/css/hmi.css" asp-append-version="true" />
     @if (ViewData["Css"] is string css)
     {
-        <link rel="stylesheet" href="~/css/@(css).css" asp-append-version="true" />
+        <link id="page-css" rel="stylesheet" href="~/css/@(css).css" asp-append-version="true" />
     }
 </head>
 <body class="@ViewData["BodyClass"]" data-machine="@ViewData["No"]">
