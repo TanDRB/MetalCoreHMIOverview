@@ -3,12 +3,15 @@ using MetalCoreHMIOverview.Models.Options;
 using MetalCoreHMIOverview.Repositories;
 using MetalCoreHMIOverview.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Configuration.AddJsonFile(
-    new Microsoft.Extensions.FileProviders.PhysicalFileProvider(builder.Environment.ContentRootPath),
-    "appsettings.Local.json", optional: true, reloadOnChange: true);
+var contentRoot = new PhysicalFileProvider(builder.Environment.ContentRootPath);
+builder.Configuration.AddJsonFile(contentRoot, "opcua.json", optional: false, reloadOnChange: true);
+builder.Configuration.AddJsonFile(contentRoot, "appsettings.Local.json", optional: true, reloadOnChange: true);
+builder.Configuration.AddEnvironmentVariables();
+builder.Configuration.AddCommandLine(args);
 
 builder.Services.AddControllersWithViews();
 
@@ -27,8 +30,9 @@ builder.Services.AddHostedService<OpcUaPollingWorker>();
 
 var app = builder.Build();
 
-using (var scope = app.Services.CreateScope())
+_ = Task.Run(async () =>
 {
+    using var scope = app.Services.CreateScope();
     var log = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     try
     {
@@ -40,7 +44,7 @@ using (var scope = app.Services.CreateScope())
     {
         log.LogError(ex, "Không thể khởi tạo database MetaCoreHMI");
     }
-}
+});
 
 if (!app.Environment.IsDevelopment())
 {

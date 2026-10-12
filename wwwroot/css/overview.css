@@ -343,3 +343,32 @@
 .t-body {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
+
+.t-pill.t-na .ico {
+    display: none;
+}
+
+.t-card {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.t-head {
+    min-width: 0;
+}
+
+.t-name {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.t-name b {
+    font-size: max(12px, min(5.2cqw, 6.6cqh));
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.t-start {
+    flex: none;
+    padding: .3em .6em;
+    font-size: max(10px, min(3.9cqw, 5cqh));
+}
