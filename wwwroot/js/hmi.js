@@ -18,17 +18,17 @@
         document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setMenuOpen(false); });
     }
 
-    var fsBtn = document.getElementById('fs-btn');
-    if (fsBtn) {
+    var fullscreenButton = document.getElementById('fs-btn');
+    if (fullscreenButton) {
         var root = document.documentElement;
-        var supported = !!(root.requestFullscreen || root.webkitRequestFullscreen);
+        var fullscreenSupported = !!(root.requestFullscreen || root.webkitRequestFullscreen);
         var isFullscreen = function () { return !!(document.fullscreenElement || document.webkitFullscreenElement); };
         var ignore = function () { };
-        if (!supported) {
-            fsBtn.style.display = 'none';
+        if (!fullscreenSupported) {
+            fullscreenButton.style.display = 'none';
         } else {
-            var syncButton = function () { fsBtn.classList.toggle('is-fs', isFullscreen()); };
-            fsBtn.addEventListener('click', function () {
+            var syncButton = function () { fullscreenButton.classList.toggle('is-fs', isFullscreen()); };
+            fullscreenButton.addEventListener('click', function () {
                 var p;
                 if (isFullscreen()) p = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen();
                 else p = root.requestFullscreen ? root.requestFullscreen() : root.webkitRequestFullscreen();

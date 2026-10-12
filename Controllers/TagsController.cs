@@ -5,7 +5,7 @@ using MetalCoreHMIOverview.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
-namespace MetalCoreHMIOverview.Controllers.Api
+namespace MetalCoreHMIOverview.Controllers
 {
     [ApiController]
     [Route("api/tags")]
@@ -27,7 +27,7 @@ namespace MetalCoreHMIOverview.Controllers.Api
             _uiRefreshMs = Math.Clamp(options.Value.UiRefreshMs, 100, 10000);
         }
 
-        [HttpGet("stream")]
+        [HttpGet("stream")]     
         public async Task Stream(CancellationToken ct)
         {
             Response.Headers.ContentType = "text/event-stream";

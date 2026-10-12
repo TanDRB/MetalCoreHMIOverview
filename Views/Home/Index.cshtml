@@ -6,11 +6,11 @@
 }
 
 <main class="t-grid">
-    @for (var m = 1; m <= MachineConfig.Count; m++)
+    @for (var machineNo = 1; machineNo <= MachineConfig.Count; machineNo++)
     {
-        <section class="t-card" data-machine="@m">
+        <section class="t-card" data-machine="@machineNo">
             <div class="t-head">
-                <span class="t-no">@m.ToString("00")</span>
+                <span class="t-no">@machineNo.ToString("00")</span>
                 <div class="t-name">
                     <b>CTL METALCORE</b>
                 </div>

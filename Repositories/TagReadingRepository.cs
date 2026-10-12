@@ -9,7 +9,7 @@ namespace MetalCoreHMIOverview.Repositories
         private readonly AppDbContext _db;
         public TagReadingRepository(AppDbContext db) => _db = db;
 
-        public async Task AddRangeAsync(IEnumerable<TagReading> readings, CancellationToken ct = default)
+        public async Task AddReadingsAsync(IEnumerable<TagReading> readings, CancellationToken ct = default)
         {
             _db.TagReadings.AddRange(readings);
             await _db.SaveChangesAsync(ct);
@@ -23,7 +23,7 @@ namespace MetalCoreHMIOverview.Repositories
                 .Take(take)
                 .ToListAsync(ct);
 
-        public Task<List<TagReading>> GetLatestPerTagAsync(CancellationToken ct = default) =>
+        public Task<List<TagReading>> GetLatestReadingPerTagAsync(CancellationToken ct = default) =>
             _db.TagReadings.AsNoTracking()
                 .GroupBy(r => r.TagDefinitionId)
                 .Select(g => g.OrderByDescending(x => x.TimestampUtc).First())

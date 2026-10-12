@@ -20,7 +20,7 @@ builder.Services.AddScoped<ITagReadingRepository, TagReadingRepository>();
 builder.Services.AddSingleton<IOpcUaClient, OpcUaClient>();
 builder.Services.AddSingleton<ITagCache, TagCache>();
 builder.Services.AddScoped<ITagService, TagService>();
-builder.Services.AddHostedService<OpcUaPollingWorker>();
+builder.Services.AddHostedService<TagCollectorWorker>();
 var app = builder.Build();
 _ = Task.Run(async () =>
 {
