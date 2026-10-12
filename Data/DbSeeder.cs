@@ -28,7 +28,7 @@ namespace MetalCoreHMIOverview.Data
                     var dev = $"{Ch}.viscosity#{m}-{s}";
                     var sec = $"Stage{s}";
                     var std = s == 1 ? 16.0 : 19.0;
-                    list.Add(new TagDefinition { Name = $"{p}.{sec}.Pressure", NodeId = $"{dev}.PPM", MachineNo = m, Section = sec, Metric = TagMetric.Pressure, Unit = "MM" });
+                    list.Add(new TagDefinition { Name = $"{p}.{sec}.Pressure", NodeId = $"{dev}.PPM", MachineNo = m, Section = sec, Metric = TagMetric.Pressure, Unit = "PPM" });
                     list.Add(new TagDefinition { Name = $"{p}.{sec}.Actual", NodeId = $"{dev}.VISCOSITY TT", MachineNo = m, Section = sec, Metric = TagMetric.Actual, Unit = "s", Standard = std, Tolerance = 0.5, Scale = 0.1 });
                     list.Add(new TagDefinition { Name = $"{p}.{sec}.Standard", NodeId = $"{dev}.VISCOSITY TC", MachineNo = m, Section = sec, Metric = TagMetric.Standard, Unit = "s", Scale = 0.1 });
                 }

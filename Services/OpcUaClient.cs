@@ -11,6 +11,7 @@ namespace MetalCoreHMIOverview.Services
 {
     public sealed class OpcUaClient : IOpcUaClient
     {
+        private const int RetryDelaySeconds = 5;
         private readonly OpcUaOptions _opt;
         private readonly ILogger<OpcUaClient> _log;
         private readonly SemaphoreSlim _gate = new(1, 1);
@@ -21,6 +22,7 @@ namespace MetalCoreHMIOverview.Services
         private ISession? _subscriptionSession;
         private string _tagKey = string.Empty;
         private IReadOnlyList<TagDefinition>? _tagsRef;
+        private DateTime _nextAttemptUtc = DateTime.MinValue;
         private readonly System.Collections.Concurrent.ConcurrentDictionary<int, OpcReadResult> _latest = new();
 
         public OpcUaClient(IOptions<OpcUaOptions> options, ILogger<OpcUaClient> log)
@@ -36,6 +38,7 @@ namespace MetalCoreHMIOverview.Services
         {
             var now = DateTime.UtcNow;
             if (tags.Count == 0) return Array.Empty<OpcReadResult>();
+            if (now < _nextAttemptUtc) return tags.Select(t => new OpcReadResult(t.Id, null, false, now)).ToList();
             try
             {
                 var session = await EnsureConnectedAsync(ct);
@@ -56,7 +59,8 @@ namespace MetalCoreHMIOverview.Services
             catch (Exception ex)
             {
                 LastError = ex.Message;
-                _log.LogWarning("OPC UA lỗi: {Message}", ex.Message);
+                _nextAttemptUtc = DateTime.UtcNow.AddSeconds(RetryDelaySeconds);
+                _log.LogWarning("OPC UA lỗi: {Message}. Thử lại sau {Seconds} giây", ex.Message, RetryDelaySeconds);
                 await DropSessionAsync();
                 return tags.Select(t => new OpcReadResult(t.Id, null, false, now)).ToList();
             }
@@ -76,9 +80,14 @@ namespace MetalCoreHMIOverview.Services
             };
             foreach (var t in tags)
             {
+                if (!NodeId.TryParse(t.NodeId, out var nodeId))
+                {
+                    _log.LogWarning("Bỏ qua tag {Name}: NodeId không hợp lệ ({NodeId})", t.Name, t.NodeId);
+                    continue;
+                }
                 var item = new MonitoredItem(sub.DefaultItem)
                 {
-                    StartNodeId = NodeId.Parse(t.NodeId),
+                    StartNodeId = nodeId,
                     AttributeId = Attributes.Value,
                     DisplayName = t.Id.ToString(),
                     SamplingInterval = _opt.PollIntervalMs,
