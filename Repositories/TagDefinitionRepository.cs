@@ -10,7 +10,7 @@ namespace MetalCoreHMIOverview.Repositories
 
         public TagDefinitionRepository(AppDbContext db) => _db = db;
 
-        public Task<List<TagDefinition>> GetEnabledAsync(CancellationToken ct = default) =>
+        public Task<List<TagDefinition>> GetEnabledTagsAsync(CancellationToken ct = default) =>
             _db.TagDefinitions.AsNoTracking().Where(t => t.IsEnabled).OrderBy(t => t.Id).ToListAsync(ct);
     }
 }

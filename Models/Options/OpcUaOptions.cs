@@ -1,6 +1,5 @@
 namespace MetalCoreHMIOverview.Models.Options
 {
-
     public class OpcUaOptions
     {
         public string EndpointUrl { get; set; } = "opc.tcp://192.168.41.30:49320";
@@ -15,6 +14,7 @@ namespace MetalCoreHMIOverview.Models.Options
         public int UiRefreshMs { get; set; } = 1000;
 
         public int PersistIntervalSec { get; set; } = 10;
+        public int HistoryHeartbeatSec { get; set; } = 60;
 
         public int ReloadTagsIntervalSec { get; set; } = 60;
 

@@ -12,8 +12,8 @@ namespace MetalCoreHMIOverview.Controllers
 
         public IActionResult Machine(int id = 1)
         {
-            if (id < 1 || id > 8) return NotFound();
-            ViewData["No"] = id;
+            if (id < 1 || id > MachineConfig.Count) return NotFound();
+            ViewData["MachineNo"] = id;
             return View();
         }
 

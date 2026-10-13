@@ -10,12 +10,11 @@
         <link id="page-css" rel="stylesheet" href="~/css/@(css).css" asp-append-version="true" />
     }
 </head>
-<body class="@ViewData["BodyClass"]" data-machine="@ViewData["No"]">
+<body class="@ViewData["BodyClass"]" data-machine="@ViewData["MachineNo"]">
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
         <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M7 12.5l3.5 3.5L17 9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
         <symbol id="i-cross" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M8 8l8 8M16 8l-8 8" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></symbol>
     </svg>
-
     <div class="hmi">
         <header class="hmi-header">
             <div class="brand">
@@ -26,10 +25,8 @@
                 <partial name="_HmiMenu" />
             </div>
         </header>
-
         @RenderBody()
     </div>
-
     <script src="~/js/hmi.js" asp-append-version="true"></script>
     <script src="~/js/realtime.js" asp-append-version="true"></script>
 </body>

@@ -5,7 +5,7 @@ using MetalCoreHMIOverview.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
-namespace MetalCoreHMIOverview.Controllers.Api
+namespace MetalCoreHMIOverview.Controllers
 {
     [ApiController]
     [Route("api/tags")]
@@ -17,21 +17,22 @@ namespace MetalCoreHMIOverview.Controllers.Api
         private readonly ITagService _tags;
         private readonly ITagCache _cache;
         private readonly int _uiRefreshMs;
+        private readonly IWebHostEnvironment _env;
 
-        public TagsController(ITagService tags, ITagCache cache, IOptions<OpcUaOptions> options)
+        public TagsController(ITagService tags, ITagCache cache, IOptions<OpcUaOptions> options, IWebHostEnvironment env)
         {
             _tags = tags;
             _cache = cache;
+            _env = env;
             _uiRefreshMs = Math.Clamp(options.Value.UiRefreshMs, 100, 10000);
         }
 
-        [HttpGet("stream")]
+        [HttpGet("stream")]     
         public async Task Stream(CancellationToken ct)
         {
             Response.Headers.ContentType = "text/event-stream";
             Response.Headers.CacheControl = "no-cache";
             Response.Headers["X-Accel-Buffering"] = "no";
-
             var version = -1L;
             try
             {
@@ -59,8 +60,11 @@ namespace MetalCoreHMIOverview.Controllers.Api
             Ok(await _tags.GetHistoryAsync(tagId, from?.ToUniversalTime(), to?.ToUniversalTime(), take, ct));
 
         [HttpGet("browse")]
-        public async Task<ActionResult<IReadOnlyList<OpcNodeDto>>> Browse([FromQuery] string? nodeId, CancellationToken ct) =>
-            Ok(await _tags.BrowseAsync(nodeId, ct));
+        public async Task<ActionResult<IReadOnlyList<OpcNodeDto>>> Browse([FromQuery] string? nodeId, CancellationToken ct)
+        {
+            if (!_env.IsDevelopment()) return NotFound();
+            return Ok(await _tags.BrowseAsync(nodeId, ct));
+        }
 
         [HttpGet("status")]
         public ActionResult<OpcStatusDto> Status() => Ok(_tags.GetStatus());

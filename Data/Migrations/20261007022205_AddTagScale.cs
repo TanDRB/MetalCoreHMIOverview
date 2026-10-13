@@ -4,10 +4,8 @@
 
 namespace MetalCoreHMIOverview.Data.Migrations
 {
-
     public partial class AddTagScale : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<double>(

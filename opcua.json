@@ -8,6 +8,7 @@
     "PollIntervalMs": 250,
     "UiRefreshMs": 1000,
     "PersistIntervalSec": 10,
+    "HistoryHeartbeatSec": 60,
     "ReloadTagsIntervalSec": 60,
     "RetentionDays": 30
   }

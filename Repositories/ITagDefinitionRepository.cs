@@ -4,6 +4,6 @@ namespace MetalCoreHMIOverview.Repositories
 {
     public interface ITagDefinitionRepository
     {
-        Task<List<TagDefinition>> GetEnabledAsync(CancellationToken ct = default);
+        Task<List<TagDefinition>> GetEnabledTagsAsync(CancellationToken ct = default);
     }
 }

@@ -1,3 +1,4 @@
+using MetalCoreHMIOverview.Models;
 using MetalCoreHMIOverview.Models.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -5,42 +6,35 @@ namespace MetalCoreHMIOverview.Data
 {
     public static class DbSeeder
     {
-        public const int MachineCount = 8;
-        private const string Ch = "ns=2;s=Metalcore";
+        private const string KepwareChannel = "ns=2;s=Metalcore";
 
         public static async Task SeedAsync(AppDbContext db, CancellationToken ct = default)
         {
             if (await db.TagDefinitions.AnyAsync(ct)) return;
-
             db.TagDefinitions.AddRange(DefaultTags());
             await db.SaveChangesAsync(ct);
         }
 
         public static List<TagDefinition> DefaultTags()
         {
-            var list = new List<TagDefinition>();
-            for (var m = 1; m <= MachineCount; m++)
+            var tags = new List<TagDefinition>();
+            for (var machineNo = 1; machineNo <= MachineConfig.Count; machineNo++)
             {
-                var p = $"M{m:00}";
-
-                list.Add(new TagDefinition { Name = $"{p}.Status", NodeId = $"{Ch}.CTL.on#{m}", MachineNo = m, Section = "Machine", Metric = TagMetric.Status });
-
-                list.Add(new TagDefinition { Name = $"{p}.Temperature.Actual", NodeId = $"{Ch}.CTL.Temp#{m}", MachineNo = m, Section = "Temperature", Metric = TagMetric.Actual, Unit = "°C", Standard = 70, Tolerance = 10 });
-
-                for (var s = 1; s <= 2; s++)
+                var prefix = $"M{machineNo:00}";
+                tags.Add(new TagDefinition { Name = $"{prefix}.Status", NodeId = $"{KepwareChannel}.CTL.on#{machineNo}", MachineNo = machineNo, Section = "Machine", Metric = TagMetric.Status });
+                tags.Add(new TagDefinition { Name = $"{prefix}.Temperature.Actual", NodeId = $"{KepwareChannel}.CTL.Temp#{machineNo}", MachineNo = machineNo, Section = "Temperature", Metric = TagMetric.Actual, Unit = "°C", Standard = 70, Tolerance = 10 });
+                for (var stage = 1; stage <= 2; stage++)
                 {
-                    var dev = $"{Ch}.viscosity#{m}-{s}";
-                    var sec = $"Stage{s}";
-                    var std = s == 1 ? 16.0 : 19.0;
-
-                    list.Add(new TagDefinition { Name = $"{p}.{sec}.Pressure", NodeId = $"{dev}.PPM", MachineNo = m, Section = sec, Metric = TagMetric.Pressure, Unit = "MM" });
-                    list.Add(new TagDefinition { Name = $"{p}.{sec}.Actual", NodeId = $"{dev}.VISCOSITY TT", MachineNo = m, Section = sec, Metric = TagMetric.Actual, Unit = "s", Standard = std, Tolerance = 0.5, Scale = 0.1 });
-                    list.Add(new TagDefinition { Name = $"{p}.{sec}.Standard", NodeId = $"{dev}.VISCOSITY TC", MachineNo = m, Section = sec, Metric = TagMetric.Standard, Unit = "s", Scale = 0.1 });
+                    var device = $"{KepwareChannel}.viscosity#{machineNo}-{stage}";
+                    var section = $"Stage{stage}";
+                    var standard = stage == 1 ? 16.0 : 19.0;
+                    tags.Add(new TagDefinition { Name = $"{prefix}.{section}.Pressure", NodeId = $"{device}.PPM", MachineNo = machineNo, Section = section, Metric = TagMetric.Pressure, Unit = "PPM" });
+                    tags.Add(new TagDefinition { Name = $"{prefix}.{section}.Actual", NodeId = $"{device}.VISCOSITY TT", MachineNo = machineNo, Section = section, Metric = TagMetric.Actual, Unit = "s", Standard = standard, Tolerance = 0.5, Scale = 0.1 });
+                    tags.Add(new TagDefinition { Name = $"{prefix}.{section}.Standard", NodeId = $"{device}.VISCOSITY TC", MachineNo = machineNo, Section = section, Metric = TagMetric.Standard, Unit = "s", Scale = 0.1 });
                 }
             }
-
-            for (var i = 0; i < list.Count; i++) list[i].Id = i + 1;
-            return list;
+            for (var i = 0; i < tags.Count; i++) tags[i].Id = i + 1;
+            return tags;
         }
     }
 }

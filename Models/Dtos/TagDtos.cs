@@ -2,7 +2,7 @@ using MetalCoreHMIOverview.Models.Entities;
 
 namespace MetalCoreHMIOverview.Models.Dtos
 {
-    public class TagValueDto
+    public record TagValueDto
     {
         public int TagId { get; set; }
         public string Name { get; set; } = string.Empty;
@@ -15,7 +15,6 @@ namespace MetalCoreHMIOverview.Models.Dtos
         public double? Tolerance { get; set; }
         public bool IsGood { get; set; }
         public DateTime TimestampUtc { get; set; }
-
         public string? Result =>
             Metric == TagMetric.Actual && Value.HasValue && Standard.HasValue && Tolerance.HasValue
                 ? (Math.Abs(Value.Value - Standard.Value) <= Tolerance.Value + 1e-9 ? "OK" : "NG")
@@ -29,7 +28,7 @@ namespace MetalCoreHMIOverview.Models.Dtos
         public bool IsGood { get; set; }
     }
 
-    public record OpcReadResult(int TagId, double? Value, bool IsGood, DateTime TimestampUtc);
+    public record OpcSample(int TagId, double? Value, bool IsGood, DateTime TimestampUtc);
 
     public record OpcNodeDto(string NodeId, string DisplayName, string NodeClass, bool HasChildren);
 

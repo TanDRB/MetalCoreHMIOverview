@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text;
 using MetalCoreHMIOverview.Models.Dtos;
 using MetalCoreHMIOverview.Models.Entities;
 using MetalCoreHMIOverview.Models.Options;
@@ -9,128 +12,73 @@ using ISession = Opc.Ua.Client.ISession;
 #pragma warning disable CS0618
 namespace MetalCoreHMIOverview.Services
 {
-
     public sealed class OpcUaClient : IOpcUaClient
     {
-        private readonly OpcUaOptions _opt;
-        private readonly ILogger<OpcUaClient> _log;
-        private readonly SemaphoreSlim _gate = new(1, 1);
-
-        private ApplicationConfiguration? _config;
+        private const int ReconnectDelaySeconds = 5;
+        private const int OperationTimeoutMs = 15000;
+        private readonly OpcUaOptions _options;
+        private readonly ILogger<OpcUaClient> _logger;
+        private readonly SemaphoreSlim _connectLock = new(1, 1);
+        private readonly ConcurrentDictionary<int, OpcSample> _latestSampleByTag = new();
+        private ApplicationConfiguration? _applicationConfig;
         private ISession? _session;
         private Subscription? _subscription;
-        private ISession? _subscriptionSession;
-        private string _tagKey = string.Empty;
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<int, OpcReadResult> _latest = new();
+        private ISession? _subscribedSession;
+        private IReadOnlyList<TagDefinition>? _subscribedTags;
+        private string _subscribedTagsKey = string.Empty;
+        private DateTime _nextConnectAttemptUtc = DateTime.MinValue;
 
-        public OpcUaClient(IOptions<OpcUaOptions> options, ILogger<OpcUaClient> log)
+        public OpcUaClient(IOptions<OpcUaOptions> options, ILogger<OpcUaClient> logger)
         {
-            _opt = options.Value;
-            _log = log;
+            _options = options.Value;
+            _logger = logger;
         }
 
         public bool IsConnected => _session?.Connected == true;
+
         public string? LastError { get; private set; }
 
-        public async Task<IReadOnlyList<OpcReadResult>> ReadAsync(IReadOnlyList<TagDefinition> tags, CancellationToken ct)
+        public async Task<IReadOnlyList<OpcSample>> GetLatestSamplesAsync(IReadOnlyList<TagDefinition> tags, CancellationToken ct)
         {
             var now = DateTime.UtcNow;
-            if (tags.Count == 0) return Array.Empty<OpcReadResult>();
-
+            if (tags.Count == 0) return Array.Empty<OpcSample>();
+            if (now < _nextConnectAttemptUtc) return EmptySamples(tags, now);
             try
             {
                 var session = await EnsureConnectedAsync(ct);
-
-                var key = string.Join('|', tags.Select(t => $"{t.Id}:{t.NodeId}"));
-                if (_subscription == null || key != _tagKey || !ReferenceEquals(session, _subscriptionSession))
-                    await RebuildSubscriptionAsync(session, tags, key, ct);
-
+                var sessionChanged = !ReferenceEquals(session, _subscribedSession);
+                if (_subscription == null || sessionChanged || !ReferenceEquals(tags, _subscribedTags))
+                {
+                    var tagsKey = string.Join('|', tags.Select(t => $"{t.Id}:{t.NodeId}"));
+                    if (_subscription == null || sessionChanged || tagsKey != _subscribedTagsKey)
+                        await CreateSubscriptionAsync(session, tags, tagsKey, ct);
+                    _subscribedTags = tags;
+                }
                 LastError = null;
                 return tags
-                    .Select(t => _latest.TryGetValue(t.Id, out var r) ? r : new OpcReadResult(t.Id, null, false, now))
+                    .Select(t => _latestSampleByTag.TryGetValue(t.Id, out var sample) ? sample : new OpcSample(t.Id, null, false, now))
                     .ToList();
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
                 LastError = ex.Message;
-                _log.LogWarning("OPC UA lỗi: {Message}", ex.Message);
-                await DropSessionAsync();
-
-                return tags.Select(t => new OpcReadResult(t.Id, null, false, now)).ToList();
+                _nextConnectAttemptUtc = DateTime.UtcNow.AddSeconds(ReconnectDelaySeconds);
+                _logger.LogWarning("OPC UA lỗi: {Message}. Thử lại sau {Seconds} giây", ex.Message, ReconnectDelaySeconds);
+                await DisconnectAsync();
+                return EmptySamples(tags, now);
             }
-        }
-
-        private async Task RebuildSubscriptionAsync(ISession session, IReadOnlyList<TagDefinition> tags, string key, CancellationToken ct)
-        {
-            await RemoveSubscriptionAsync();
-            _latest.Clear();
-
-            var sub = new Subscription(session.DefaultSubscription)
-            {
-                PublishingInterval = _opt.PollIntervalMs,
-                KeepAliveCount = 10,
-                LifetimeCount = 100,
-                PublishingEnabled = true,
-                DisplayName = "MetalCoreHMI"
-            };
-
-            foreach (var t in tags)
-            {
-                var item = new MonitoredItem(sub.DefaultItem)
-                {
-                    StartNodeId = NodeId.Parse(t.NodeId),
-                    AttributeId = Attributes.Value,
-                    DisplayName = t.Id.ToString(),
-                    SamplingInterval = _opt.PollIntervalMs,
-                    QueueSize = 1,
-                    DiscardOldest = true
-                };
-                item.Notification += OnNotification;
-                sub.AddItem(item);
-            }
-
-            session.AddSubscription(sub);
-            await sub.CreateAsync(ct);
-
-            _subscription = sub;
-            _subscriptionSession = session;
-            _tagKey = key;
-            _log.LogInformation("Đã đăng ký {Count} tag với Kepware", tags.Count);
-        }
-
-        private void OnNotification(MonitoredItem item, MonitoredItemNotificationEventArgs e)
-        {
-            if (!int.TryParse(item.DisplayName, out var tagId)) return;
-            foreach (var dv in item.DequeueValues())
-            {
-                var good = StatusCode.IsGood(dv.StatusCode);
-                _latest[tagId] = new OpcReadResult(tagId, ToDouble(dv.Value), good, DateTime.UtcNow);
-            }
-        }
-
-        private async Task RemoveSubscriptionAsync()
-        {
-            var sub = _subscription;
-            var ses = _subscriptionSession;
-            _subscription = null;
-            _subscriptionSession = null;
-            _tagKey = string.Empty;
-            if (sub == null) return;
-            try { if (ses != null && ses.Connected) await ses.RemoveSubscriptionAsync(sub); } catch { }
-            try { sub.Dispose(); } catch { }
         }
 
         public async Task<IReadOnlyList<OpcNodeDto>> BrowseAsync(string? nodeId, CancellationToken ct)
         {
             var session = await EnsureConnectedAsync(ct);
-            var start = string.IsNullOrWhiteSpace(nodeId) ? ObjectIds.ObjectsFolder : NodeId.Parse(nodeId);
-
+            var startNode = string.IsNullOrWhiteSpace(nodeId) ? ObjectIds.ObjectsFolder : NodeId.Parse(nodeId);
             var request = new BrowseDescriptionCollection
             {
                 new BrowseDescription
                 {
-                    NodeId = start,
+                    NodeId = startNode,
                     BrowseDirection = BrowseDirection.Forward,
                     ReferenceTypeId = ReferenceTypeIds.HierarchicalReferences,
                     IncludeSubtypes = true,
@@ -138,114 +86,168 @@ namespace MetalCoreHMIOverview.Services
                     ResultMask = (uint)BrowseResultMask.All
                 }
             };
-
             var response = await session.BrowseAsync(null, null, 0, request, ct);
-            var refs = response.Results.Count > 0 ? response.Results[0].References : new ReferenceDescriptionCollection();
-
-            return refs.Select(r => new OpcNodeDto(
+            var references = response.Results.Count > 0 ? response.Results[0].References : new ReferenceDescriptionCollection();
+            return references.Select(r => new OpcNodeDto(
                 ExpandedNodeId.ToNodeId(r.NodeId, session.NamespaceUris).ToString(),
                 r.DisplayName.Text,
                 r.NodeClass.ToString(),
                 r.NodeClass == NodeClass.Object)).ToList();
         }
 
+        public async ValueTask DisposeAsync()
+        {
+            await DisconnectAsync();
+            _connectLock.Dispose();
+        }
+
+        private static IReadOnlyList<OpcSample> EmptySamples(IReadOnlyList<TagDefinition> tags, DateTime now) =>
+            tags.Select(t => new OpcSample(t.Id, null, false, now)).ToList();
+
+        private async Task CreateSubscriptionAsync(ISession session, IReadOnlyList<TagDefinition> tags, string tagsKey, CancellationToken ct)
+        {
+            await RemoveSubscriptionAsync();
+            _latestSampleByTag.Clear();
+            var subscription = new Subscription(session.DefaultSubscription)
+            {
+                PublishingInterval = _options.PollIntervalMs,
+                KeepAliveCount = 10,
+                LifetimeCount = 100,
+                PublishingEnabled = true,
+                DisplayName = "MetalCoreHMI"
+            };
+            foreach (var tag in tags)
+            {
+                if (!NodeId.TryParse(tag.NodeId, out var nodeId))
+                {
+                    _logger.LogWarning("Bỏ qua tag {Name}: NodeId không hợp lệ ({NodeId})", tag.Name, tag.NodeId);
+                    continue;
+                }
+                var item = new MonitoredItem(subscription.DefaultItem)
+                {
+                    StartNodeId = nodeId,
+                    AttributeId = Attributes.Value,
+                    DisplayName = tag.Id.ToString(),
+                    SamplingInterval = _options.PollIntervalMs,
+                    QueueSize = 1,
+                    DiscardOldest = true
+                };
+                item.Notification += OnValueChanged;
+                subscription.AddItem(item);
+            }
+            session.AddSubscription(subscription);
+            await subscription.CreateAsync(ct);
+            _subscription = subscription;
+            _subscribedSession = session;
+            _subscribedTagsKey = tagsKey;
+            _logger.LogInformation("Đã đăng ký {Count} tag với Kepware", tags.Count);
+        }
+
+        private void OnValueChanged(MonitoredItem item, MonitoredItemNotificationEventArgs e)
+        {
+            if (!int.TryParse(item.DisplayName, out var tagId)) return;
+            foreach (var value in item.DequeueValues())
+            {
+                var isGood = StatusCode.IsGood(value.StatusCode);
+                _latestSampleByTag[tagId] = new OpcSample(tagId, ToDouble(value.Value), isGood, DateTime.UtcNow);
+            }
+        }
+
+        private async Task RemoveSubscriptionAsync()
+        {
+            var subscription = _subscription;
+            var session = _subscribedSession;
+            _subscription = null;
+            _subscribedSession = null;
+            _subscribedTags = null;
+            _subscribedTagsKey = string.Empty;
+            if (subscription == null) return;
+            try { if (session != null && session.Connected) await session.RemoveSubscriptionAsync(subscription); } catch { }
+            try { subscription.Dispose(); } catch { }
+        }
+
         private async Task<ISession> EnsureConnectedAsync(CancellationToken ct)
         {
             if (_session is { Connected: true }) return _session;
-
-            await _gate.WaitAsync(ct);
+            await _connectLock.WaitAsync(ct);
             try
             {
                 if (_session is { Connected: true }) return _session;
-                await DropSessionAsync();
-
-                _config ??= await BuildConfigurationAsync();
-
-                _log.LogInformation("Kết nối OPC UA: {Url}", _opt.EndpointUrl);
-
-                var endpointDesc = CoreClientUtils.SelectEndpoint(_config, _opt.EndpointUrl, useSecurity: false);
-                var endpoint = new ConfiguredEndpoint(null, endpointDesc, EndpointConfiguration.Create(_config));
-
-                IUserIdentity identity = string.IsNullOrWhiteSpace(_opt.Username)
+                await DisconnectAsync();
+                _applicationConfig ??= await CreateApplicationConfigurationAsync();
+                _logger.LogInformation("Kết nối OPC UA: {Url}", _options.EndpointUrl);
+                var endpointDescription = CoreClientUtils.SelectEndpoint(_applicationConfig, _options.EndpointUrl, useSecurity: false);
+                var endpoint = new ConfiguredEndpoint(null, endpointDescription, EndpointConfiguration.Create(_applicationConfig));
+                IUserIdentity identity = string.IsNullOrWhiteSpace(_options.Username)
                     ? new UserIdentity(new AnonymousIdentityToken())
-                    : new UserIdentity(_opt.Username, System.Text.Encoding.UTF8.GetBytes(_opt.Password ?? string.Empty));
-
+                    : new UserIdentity(_options.Username, Encoding.UTF8.GetBytes(_options.Password ?? string.Empty));
                 _session = await Session.Create(
-                    _config, endpoint, false, _opt.ApplicationName,
-                    (uint)_opt.SessionTimeoutMs, identity, null, ct);
-
-                _log.LogInformation("Đã kết nối OPC UA ({Url})", _opt.EndpointUrl);
+                    _applicationConfig, endpoint, false, _options.ApplicationName,
+                    (uint)_options.SessionTimeoutMs, identity, null, ct);
+                _logger.LogInformation("Đã kết nối OPC UA ({Url})", _options.EndpointUrl);
                 return _session;
             }
             finally
             {
-                _gate.Release();
+                _connectLock.Release();
             }
         }
 
-        private async Task<ApplicationConfiguration> BuildConfigurationAsync()
+        private async Task<ApplicationConfiguration> CreateApplicationConfigurationAsync()
         {
-            var pki = Path.Combine(AppContext.BaseDirectory, "pki");
-            CertificateTrustList Store(string name) => new() { StoreType = "Directory", StorePath = Path.Combine(pki, name) };
-
+            var pkiRoot = Path.Combine(AppContext.BaseDirectory, "pki");
+            CertificateTrustList TrustStore(string name) => new() { StoreType = "Directory", StorePath = Path.Combine(pkiRoot, name) };
             var config = new ApplicationConfiguration
             {
-                ApplicationName = _opt.ApplicationName,
+                ApplicationName = _options.ApplicationName,
                 ApplicationType = ApplicationType.Client,
-                ApplicationUri = $"urn:{Utils.GetHostName()}:{_opt.ApplicationName}",
+                ApplicationUri = $"urn:{Utils.GetHostName()}:{_options.ApplicationName}",
                 SecurityConfiguration = new SecurityConfiguration
                 {
                     ApplicationCertificate = new CertificateIdentifier
                     {
                         StoreType = "Directory",
-                        StorePath = Path.Combine(pki, "own"),
-                        SubjectName = $"CN={_opt.ApplicationName}"
+                        StorePath = Path.Combine(pkiRoot, "own"),
+                        SubjectName = $"CN={_options.ApplicationName}"
                     },
-                    TrustedIssuerCertificates = Store("issuer"),
-                    TrustedPeerCertificates = Store("trusted"),
-                    RejectedCertificateStore = Store("rejected"),
+                    TrustedIssuerCertificates = TrustStore("issuer"),
+                    TrustedPeerCertificates = TrustStore("trusted"),
+                    RejectedCertificateStore = TrustStore("rejected"),
                     AutoAcceptUntrustedCertificates = true,
                     AddAppCertToTrustedStore = true
                 },
                 TransportConfigurations = new TransportConfigurationCollection(),
-                TransportQuotas = new TransportQuotas { OperationTimeout = 15000 },
-                ClientConfiguration = new ClientConfiguration { DefaultSessionTimeout = _opt.SessionTimeoutMs }
+                TransportQuotas = new TransportQuotas { OperationTimeout = OperationTimeoutMs },
+                ClientConfiguration = new ClientConfiguration { DefaultSessionTimeout = _options.SessionTimeoutMs }
             };
-
             await config.ValidateAsync(ApplicationType.Client);
             config.CertificateValidator.CertificateValidation += (_, e) => e.Accept = true;
             return config;
         }
 
-        private async Task DropSessionAsync()
+        private async Task DisconnectAsync()
         {
             await RemoveSubscriptionAsync();
-            var s = _session;
+            var session = _session;
             _session = null;
-            if (s == null) return;
-            try { await s.CloseAsync(); } catch { }
-            s.Dispose();
+            if (session == null) return;
+            try { await session.CloseAsync(); } catch { }
+            session.Dispose();
         }
 
-        private static double? ToDouble(object? v)
+        private static double? ToDouble(object? value)
         {
             try
             {
-                return v switch
+                return value switch
                 {
                     null => null,
-                    bool b => b ? 1 : 0,
-                    string s => double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : null,
-                    _ => Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture)
+                    bool flag => flag ? 1 : 0,
+                    string text => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : null,
+                    _ => Convert.ToDouble(value, CultureInfo.InvariantCulture)
                 };
             }
             catch { return null; }
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            await DropSessionAsync();
-            _gate.Dispose();
         }
     }
 }

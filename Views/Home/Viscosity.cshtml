@@ -1,9 +1,8 @@
-@{
+ @{
     ViewData["Title"] = "Metalcore Viscosity Controller Overview";
     ViewData["Heading"] = "METALCORE VISCOSITY CONTROLLER OVERVIEW";
     ViewData["BodyClass"] = "visc";
     ViewData["Css"] = "viscosity";
-
     var stages = new[]
     {
         (Key: "s1", Title: "PAINTING STAGE 1 - 205"),
@@ -12,14 +11,13 @@
 }
 
 <main class="v-list">
-    @for (var m = 1; m <= 8; m++)
+    @for (var machineNo = 1; machineNo <= MachineConfig.Count; machineNo++)
     {
-        <section class="v-row" data-machine="@m">
+        <section class="v-row" data-machine="@machineNo">
             <div class="v-name">
                 <span class="v-name-txt">CTL METALCORE</span>
-                <span class="v-name-no">@m.ToString("00")</span>
+                <span class="v-name-no">@machineNo.ToString("00")</span>
             </div>
-
             @foreach (var stage in stages)
             {
                 <div class="v-stage @stage.Key">

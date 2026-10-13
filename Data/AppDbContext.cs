@@ -23,7 +23,6 @@ namespace MetalCoreHMIOverview.Data
                 e.HasIndex(x => x.Name).IsUnique();
                 e.HasIndex(x => new { x.MachineNo, x.Section, x.Metric });
             });
-
             b.Entity<TagReading>(e =>
             {
                 e.HasOne(x => x.TagDefinition)
