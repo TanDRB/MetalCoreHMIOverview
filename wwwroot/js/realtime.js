@@ -15,7 +15,16 @@
     var streamConnected = true;
     var alertBox = document.getElementById('conn-alert');
     function isNumber(v) { return v !== null && v !== undefined && !isNaN(v); }
-    function formatFixed(v, decimals) { return isNumber(v) ? Number(v).toFixed(decimals).replace('.', ',') : NO_VALUE; }
+    function roundHalfUp(v, decimals) {
+        var sign = v < 0 ? -1 : 1;
+        return sign * Number(Math.round(Number(Math.abs(v) + 'e' + decimals)) + 'e-' + decimals);
+    }
+    function formatFixed(v, decimals, keepTrailingZeros) {
+        if (!isNumber(v)) return NO_VALUE;
+        var rounded = roundHalfUp(Number(v), decimals);
+        var text = Number.isInteger(rounded) && !keepTrailingZeros ? String(rounded) : rounded.toFixed(decimals);
+        return text.replace('.', ',');
+    }
     function formatCompact(v) { return isNumber(v) ? (v % 1 === 0 ? String(v) : Number(v).toFixed(1)).replace('.', ',') : NO_VALUE; }
     function find(root, selector) { return root ? root.querySelector(selector) : null; }
     function setText(el, text) { if (el) el.textContent = text; }
@@ -38,9 +47,9 @@
         if (!machineOn) return 0;
         return hasValue(tag) ? tag.value : null;
     }
-    function formatReading(tag, machineOn, decimals) {
+    function formatReading(tag, machineOn, decimals, keepTrailingZeros) {
         var value = readingOf(tag, machineOn);
-        return value === null ? NO_VALUE : formatFixed(value, decimals);
+        return value === null ? NO_VALUE : formatFixed(value, decimals, keepTrailingZeros);
     }
     function resultLabel(state) { return state === 'na' ? NO_VALUE : state === 'ng' ? 'NG' : 'OK'; }
     function resultStateOf(tag) {
@@ -68,10 +77,9 @@
             var start = find(card, '.t-start');
             setStateClass(start, 't-start', status.on ? '' : 'is-off');
             setTrailingText(start, status.text);
-            if (temperature && isNumber(temperature.standard) && isNumber(temperature.tolerance)) {
+            if (temperature && isNumber(temperature.standard)) {
                 setLeadingText(find(card, '.t-std-n'), formatCompact(temperature.standard));
                 setText(find(card, '.t-std-n small'), temperature.unit || '°C');
-                setText(find(card, '.t-std-tol'), '± ' + formatCompact(temperature.tolerance));
             }
             setStateClass(find(card, '.t-act'), 't-act', 't-' + state);
             setText(find(card, '.t-act-val b'), formatReading(temperature, status.on, 0));
@@ -100,12 +108,11 @@
                 setStateClass(statusBox, 'v-box', status.on ? 'v-ok' : 'v-na');
                 setTrailingText(statusBox, status.text);
                 setText(find(cell('PRESSURE'), 'b'), formatReading(pressure, status.on, 0));
-                setText(find(cell('TIÊU CHUẨN'), 'b'), hasStandard ? formatFixed(standard.value, 1) : NO_VALUE);
-                setText(find(cell('TIÊU CHUẨN'), 'small'), hasStandard && actual ? '(±' + formatFixed(actual.tolerance, 1) + ')' : '');
+                setText(find(cell('TIÊU CHUẨN'), 'b'), hasStandard ? formatFixed(standard.value, 1, true) : NO_VALUE);
                 setStateClass(find(cell('THỰC TẾ'), '.v-box'), 'v-box v-actual', 'is-' + state);
-                setText(find(cell('THỰC TẾ'), 'b'), formatReading(actual, status.on, 1));
-                var diff = showingNoData ? null : !status.on ? 0 : hasValue(actual) && hasStandard ? Math.round((actual.value - standard.value) * 10) / 10 : null;
-                setText(find(cell('DIFF.'), 'b'), diff === null ? NO_VALUE : (diff > 0 ? '+' : '') + formatFixed(diff, 1));
+                setText(find(cell('THỰC TẾ'), 'b'), formatReading(actual, status.on, 1, true));
+                var diff = showingNoData ? null : !status.on ? 0 : hasValue(actual) && hasStandard ? roundHalfUp(actual.value - standard.value, 1) : null;
+                setText(find(cell('DIFF.'), 'b'), diff === null ? NO_VALUE : (diff > 0 ? '+' : '') + formatFixed(diff, 1, true));
                 var result = find(cell('KẾT QUẢ'), '.v-box');
                 setStateClass(result, 'v-box', state === 'ok' ? 'v-ok' : state === 'ng' ? 'v-ng' : 'v-na');
                 setTrailingText(result, resultLabel(state));
@@ -115,8 +122,8 @@
 
     function applyMachine(tags) {
         var cards = [
-            { cls: 'c1', actual: tagKey(currentMachineNo, 'Stage1', METRIC.actual), standard: tagKey(currentMachineNo, 'Stage1', METRIC.standard), decimals: 1 },
-            { cls: 'c2', actual: tagKey(currentMachineNo, 'Stage2', METRIC.actual), standard: tagKey(currentMachineNo, 'Stage2', METRIC.standard), decimals: 1 },
+            { cls: 'c1', actual: tagKey(currentMachineNo, 'Stage1', METRIC.actual), standard: tagKey(currentMachineNo, 'Stage1', METRIC.standard), decimals: 0 },
+            { cls: 'c2', actual: tagKey(currentMachineNo, 'Stage2', METRIC.actual), standard: tagKey(currentMachineNo, 'Stage2', METRIC.standard), decimals: 0 },
             { cls: 'c3', actual: tagKey(currentMachineNo, 'Temperature', METRIC.actual), standard: null, decimals: 0 }
         ];
         var machineOn = machineStatusOf(tags[tagKey(currentMachineNo, 'Machine', METRIC.status)]).on;
@@ -132,8 +139,7 @@
             } else if (hasValue(tags[config.standard])) {
                 standardValue = tags[config.standard].value;
             }
-            var showStandard = standardValue !== null && actual && isNumber(actual.tolerance);
-            setLeadingText(find(card, '.m-std-val b'), showStandard ? formatFixed(standardValue, config.decimals) + ' ± ' + formatFixed(actual.tolerance, config.decimals) : NO_VALUE);
+            setLeadingText(find(card, '.m-std-val b'), standardValue !== null ? formatFixed(standardValue, config.decimals) : NO_VALUE);
             setStateClass(find(card, '.m-actual'), 'm-actual', 'is-' + state);
             setText(find(card, '.m-value b'), formatReading(actual, machineOn, config.decimals));
             var result = find(card, '.m-result');

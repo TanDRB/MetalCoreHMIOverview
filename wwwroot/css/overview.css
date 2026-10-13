@@ -303,12 +303,6 @@
     white-space: nowrap;
 }
 
-.t-std-tol {
-    font-weight: 800;
-    font-size: min(9cqw, 12cqh);
-    margin-top: .08em;
-}
-
 .t-std-n {
     font-size: min(15cqw, 20cqh);
     position: relative;
