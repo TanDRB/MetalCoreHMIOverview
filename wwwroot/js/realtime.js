@@ -68,11 +68,10 @@
             var start = find(card, '.t-start');
             setStateClass(start, 't-start', status.on ? '' : 'is-off');
             setTrailingText(start, status.text);
-            var machineStopped = !status.on && !showingNoData;
-            if (machineStopped || (temperature && isNumber(temperature.standard) && isNumber(temperature.tolerance))) {
-                setLeadingText(find(card, '.t-std-n'), formatCompact(machineStopped ? 0 : temperature.standard));
-                setText(find(card, '.t-std-n small'), temperature && temperature.unit || '°C');
-                setText(find(card, '.t-std-tol'), '± ' + formatCompact(machineStopped ? 0 : temperature.tolerance));
+            if (temperature && isNumber(temperature.standard) && isNumber(temperature.tolerance)) {
+                setLeadingText(find(card, '.t-std-n'), formatCompact(temperature.standard));
+                setText(find(card, '.t-std-n small'), temperature.unit || '°C');
+                setText(find(card, '.t-std-tol'), '± ' + formatCompact(temperature.tolerance));
             }
             setStateClass(find(card, '.t-act'), 't-act', 't-' + state);
             setText(find(card, '.t-act-val b'), formatReading(temperature, status.on, 0));
@@ -101,9 +100,8 @@
                 setStateClass(statusBox, 'v-box', status.on ? 'v-ok' : 'v-na');
                 setTrailingText(statusBox, status.text);
                 setText(find(cell('PRESSURE'), 'b'), formatReading(pressure, status.on, 0));
-                var machineStopped = !status.on && !showingNoData;
-                setText(find(cell('TIÊU CHUẨN'), 'b'), machineStopped ? formatFixed(0, 1) : hasStandard ? formatFixed(standard.value, 1) : NO_VALUE);
-                setText(find(cell('TIÊU CHUẨN'), 'small'), machineStopped ? '(±' + formatFixed(0, 1) + ')' : hasStandard && actual ? '(±' + formatFixed(actual.tolerance, 1) + ')' : '');
+                setText(find(cell('TIÊU CHUẨN'), 'b'), hasStandard ? formatFixed(standard.value, 1) : NO_VALUE);
+                setText(find(cell('TIÊU CHUẨN'), 'small'), hasStandard && actual ? '(±' + formatFixed(actual.tolerance, 1) + ')' : '');
                 setStateClass(find(cell('THỰC TẾ'), '.v-box'), 'v-box v-actual', 'is-' + state);
                 setText(find(cell('THỰC TẾ'), 'b'), formatReading(actual, status.on, 1));
                 var diff = showingNoData ? null : !status.on ? 0 : hasValue(actual) && hasStandard ? Math.round((actual.value - standard.value) * 10) / 10 : null;
@@ -134,9 +132,8 @@
             } else if (hasValue(tags[config.standard])) {
                 standardValue = tags[config.standard].value;
             }
-            var machineStopped = !machineOn && !showingNoData;
             var showStandard = standardValue !== null && actual && isNumber(actual.tolerance);
-            setLeadingText(find(card, '.m-std-val b'), machineStopped ? formatFixed(0, config.decimals) + ' ± ' + formatFixed(0, config.decimals) : showStandard ? formatFixed(standardValue, config.decimals) + ' ± ' + formatFixed(actual.tolerance, config.decimals) : NO_VALUE);
+            setLeadingText(find(card, '.m-std-val b'), showStandard ? formatFixed(standardValue, config.decimals) + ' ± ' + formatFixed(actual.tolerance, config.decimals) : NO_VALUE);
             setStateClass(find(card, '.m-actual'), 'm-actual', 'is-' + state);
             setText(find(card, '.m-value b'), formatReading(actual, machineOn, config.decimals));
             var result = find(card, '.m-result');
