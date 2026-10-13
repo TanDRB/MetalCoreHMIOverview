@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"]</title>
     <link rel="stylesheet" href="~/css/hmi.css" asp-append-version="true" />
-    @if (ViewData["Css"] is string css)
+    @foreach (var css in new[] { "overview", "viscosity", "machine" })
     {
-        <link id="page-css" rel="stylesheet" href="~/css/@(css).css" asp-append-version="true" />
+        <link rel="stylesheet" data-page-css="@css" href="~/css/@(css).css" asp-append-version="true" media="@(ViewData["Css"] as string == css ? "all" : "not all")" />
     }
 </head>
 <body class="@ViewData["BodyClass"]" data-machine="@ViewData["MachineNo"]">
@@ -25,8 +25,16 @@
                 <partial name="_HmiMenu" />
             </div>
         </header>
+        <div class="conn-alert" id="conn-alert" role="alert" aria-live="assertive" hidden>
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3L2 21h20L12 3z"/><path d="M12 10v5M12 18.2v.1"/></svg>
+            <b class="conn-alert-title">Mất kết nối với máy chủ Kepware</b>
+            <span class="conn-alert-detail"></span>
+        </div>
         @RenderBody()
     </div>
+    <template id="tpl-ovw"><partial name="_OverviewGrid" /></template>
+    <template id="tpl-visc"><partial name="_ViscosityGrid" /></template>
+    <template id="tpl-mach"><partial name="_MachineGrid" /></template>
     <script src="~/js/hmi.js" asp-append-version="true"></script>
     <script src="~/js/realtime.js" asp-append-version="true"></script>
 </body>

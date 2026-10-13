@@ -1,49 +1,8 @@
- @{
+@{
     ViewData["Title"] = "Metalcore Viscosity Controller Overview";
     ViewData["Heading"] = "METALCORE VISCOSITY CONTROLLER OVERVIEW";
     ViewData["BodyClass"] = "visc";
     ViewData["Css"] = "viscosity";
-    var stages = new[]
-    {
-        (Key: "s1", Title: "PAINTING STAGE 1 - 205"),
-        (Key: "s2", Title: "PAINTING STAGE 2 - 6108"),
-    };
 }
 
-<main class="v-list">
-    @for (var machineNo = 1; machineNo <= MachineConfig.Count; machineNo++)
-    {
-        <section class="v-row" data-machine="@machineNo">
-            <div class="v-name">
-                <span class="v-name-txt">CTL METALCORE</span>
-                <span class="v-name-no">@machineNo.ToString("00")</span>
-            </div>
-            @foreach (var stage in stages)
-            {
-                <div class="v-stage @stage.Key">
-                    <div class="v-bar">@stage.Title</div>
-                    <div class="v-cells">
-                        <div class="v-cell" data-label="STATUS">
-                            <span class="v-box v-na">OFFLINE</span>
-                        </div>
-                        <div class="v-cell" data-label="PRESSURE">
-                            <span class="v-box v-neutral"><span class="v-val"><b>--</b><small>PPM</small></span></span>
-                        </div>
-                        <div class="v-cell" data-label="TIÊU CHUẨN">
-                            <span class="v-box v-neutral"><span class="v-val"><b>--</b><small></small></span></span>
-                        </div>
-                        <div class="v-cell" data-label="THỰC TẾ">
-                            <span class="v-box v-actual is-na"><span class="v-val"><b>--</b><small>(s)</small></span></span>
-                        </div>
-                        <div class="v-cell" data-label="DIFF.">
-                            <span class="v-box v-neutral"><span class="v-val"><b>--</b><small>(s)</small></span></span>
-                        </div>
-                        <div class="v-cell" data-label="KẾT QUẢ">
-                            <span class="v-box v-na">--</span>
-                        </div>
-                    </div>
-                </div>
-            }
-        </section>
-    }
-</main>
+<partial name="_ViscosityGrid" />

@@ -28,8 +28,13 @@
         @foreach (var screen in screens)
         {
             var active = IsActive(screen);
+            var isIndex = screen.Action == "Index";
+            var isViscosity = screen.Action == "Viscosity";
+            var docTitle = isIndex ? "Metalcore HMI Overview" : isViscosity ? "Metalcore Viscosity Controller Overview" : screen.Title;
             <li role="option" aria-selected="@(active ? "true" : "false")">
-                <a asp-controller="Home" asp-action="@screen.Action" asp-route-id="@screen.MachineNo" class="@(active ? "active" : "")">@screen.Title</a>
+                <a asp-controller="Home" asp-action="@screen.Action" asp-route-id="@screen.MachineNo" class="@(active ? "active" : "")"
+                   data-body="@(isIndex ? "ovw" : isViscosity ? "visc" : "mach")" data-css="@(isIndex ? "overview" : isViscosity ? "viscosity" : "machine")"
+                   data-doc-title="@docTitle" data-heading="@docTitle.ToUpperInvariant()" data-short-title="@screen.ShortTitle" data-machine="@screen.MachineNo">@screen.Title</a>
             </li>
         }
     </ul>

@@ -1,0 +1,37 @@
+@{
+    var cards = new[]
+    {
+        (Key: "c1", Label: "CHEMLOK", Name: "205", Metric: "Viscosity (s)", Unit: "s"),
+        (Key: "c2", Label: "CHEMLOK", Name: "6108", Metric: "Viscosity (s)", Unit: "s"),
+        (Key: "c3", Label: "NHIỆT ĐỘ", Name: (string?)null, Metric: "°C", Unit: "°C"),
+    };
+}
+
+<main class="m-grid">
+    @foreach (var c in cards)
+    {
+        <section class="m-card @c.Key">
+            <div class="m-head">
+                <div class="m-head-main">
+                    <span class="m-label">@c.Label</span>
+                    @if (c.Name != null)
+                    {
+                        <b class="m-name">@c.Name</b>
+                    }
+                </div>
+                <span class="m-metric">@c.Metric</span>
+            </div>
+            <div class="m-std">
+                <span class="m-key">TIÊU CHUẨN</span>
+                <div class="m-std-val">
+                    <b>--<small>@c.Unit</small></b>
+                </div>
+            </div>
+            <div class="m-actual is-na">
+                <span class="m-key">THỰC TẾ</span>
+                <span class="m-value"><b>--</b><small>@c.Unit</small></span>
+            </div>
+            <div class="m-result is-na">--</div>
+        </section>
+    }
+</main>

@@ -12,7 +12,7 @@ namespace MetalCoreHMIOverview.Controllers
     public class TagsController : ControllerBase
     {
         private static readonly JsonSerializerOptions StreamJson = new(JsonSerializerDefaults.Web);
-        private static readonly TimeSpan KeepAlive = TimeSpan.FromSeconds(15);
+        private static readonly TimeSpan KeepAlive = TimeSpan.FromSeconds(3);
 
         private readonly ITagService _tags;
         private readonly ITagCache _cache;
@@ -39,8 +39,11 @@ namespace MetalCoreHMIOverview.Controllers
                 while (!ct.IsCancellationRequested)
                 {
                     version = await _cache.WaitForChangeAsync(version, KeepAlive, ct);
+                    var status = _tags.GetStatus();
+                    var statusPayload = JsonSerializer.Serialize(
+                        new { connected = status.IsConnected }, StreamJson);
                     var payload = JsonSerializer.Serialize(_tags.GetLatest(), StreamJson);
-                    await Response.WriteAsync($"data: {payload}\n\n", ct);
+                    await Response.WriteAsync($"event: status\ndata: {statusPayload}\n\ndata: {payload}\n\n", ct);
                     await Response.Body.FlushAsync(ct);
                     await Task.Delay(_uiRefreshMs, ct);
                 }
