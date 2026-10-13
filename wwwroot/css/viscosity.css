@@ -327,10 +327,6 @@
     gap: 0;
 }
 
-.v-cell[data-label="TIÊU CHUẨN"] .v-val small {
-    font-size: .8em;
-}
-
 .v-ok,
 .v-ng,
 .v-warn {
@@ -423,10 +419,6 @@
 
     .visc .v-cell[data-label="TIÊU CHUẨN"] .v-val b {
         font-size: 1.85em;
-    }
-
-    .visc .v-cell[data-label="TIÊU CHUẨN"] .v-val small {
-        font-size: .62em;
     }
 
     .visc .v-ok,

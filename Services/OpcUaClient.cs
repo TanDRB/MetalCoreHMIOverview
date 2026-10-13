@@ -20,6 +20,7 @@ namespace MetalCoreHMIOverview.Services
         private readonly ILogger<OpcUaClient> _logger;
         private readonly SemaphoreSlim _connectLock = new(1, 1);
         private readonly ConcurrentDictionary<int, OpcSample> _latestSampleByTag = new();
+        private readonly ConcurrentDictionary<int, byte> _badQualityLogged = new();
         private ApplicationConfiguration? _applicationConfig;
         private ISession? _session;
         private Subscription? _subscription;
@@ -110,6 +111,7 @@ namespace MetalCoreHMIOverview.Services
         {
             await RemoveSubscriptionAsync();
             _latestSampleByTag.Clear();
+            _badQualityLogged.Clear();
             var subscription = new Subscription(session.DefaultSubscription)
             {
                 PublishingInterval = _options.PollIntervalMs,
@@ -139,6 +141,8 @@ namespace MetalCoreHMIOverview.Services
             }
             session.AddSubscription(subscription);
             await subscription.CreateAsync(ct);
+            foreach (var item in subscription.MonitoredItems.Where(i => i.Status?.Error != null && ServiceResult.IsBad(i.Status.Error)))
+                _logger.LogWarning("Kepware không đọc được tag {TagId} {NodeId}: {Error}", item.DisplayName, item.StartNodeId, item.Status.Error.StatusCode);
             _subscription = subscription;
             _subscribedSession = session;
             _subscribedTagsKey = tagsKey;
@@ -151,6 +155,8 @@ namespace MetalCoreHMIOverview.Services
             foreach (var value in item.DequeueValues())
             {
                 var isGood = StatusCode.IsGood(value.StatusCode);
+                if (!isGood && _badQualityLogged.TryAdd(tagId, 0))
+                    _logger.LogWarning("Tag {TagId} {NodeId} có chất lượng xấu: {Status}", tagId, item.StartNodeId, value.StatusCode);
                 _latestSampleByTag[tagId] = new OpcSample(tagId, ToDouble(value.Value), isGood, DateTime.UtcNow);
             }
         }
