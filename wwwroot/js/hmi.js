@@ -40,72 +40,51 @@
         }
     }
 
-    function loadStylesheet(href) {
-        return new Promise(function (resolve) {
-            var link = document.createElement('link');
-            link.rel = 'stylesheet';
-            link.href = href;
-            link.onload = link.onerror = function () { resolve(link); };
-            document.head.appendChild(link);
-        });
+    function normalizePath(url) {
+        return (new URL(url, window.location.href).pathname.replace(/\/+$/, '') || '/').toLowerCase();
     }
 
-    function copyMenuState(from) {
-        var cur = document.querySelector('.screen-menu-cur');
-        var newCur = from.querySelector('.screen-menu-cur');
-        if (cur && newCur) cur.textContent = newCur.textContent;
-        var items = document.querySelectorAll('.screen-menu-list li');
-        var newItems = from.querySelectorAll('.screen-menu-list li');
-        items.forEach(function (li, i) {
-            var src = newItems[i];
-            if (!src) return;
-            li.setAttribute('aria-selected', src.getAttribute('aria-selected'));
-            li.firstElementChild.className = src.firstElementChild.className;
-        });
-    }
-
-    function swapPage(doc) {
-        var newMain = doc.querySelector('.hmi > main');
-        var oldMain = document.querySelector('.hmi > main');
-        if (!newMain || !oldMain) throw new Error('layout');
-        var newCss = doc.getElementById('page-css');
-        var oldCss = document.getElementById('page-css');
-        var cssReady = Promise.resolve();
-        if (newCss && oldCss && newCss.getAttribute('href') !== oldCss.getAttribute('href')) {
-            cssReady = loadStylesheet(newCss.getAttribute('href')).then(function (link) {
-                oldCss.remove();
-                link.id = 'page-css';
-            });
+    function findScreenLink(url) {
+        var target = normalizePath(url);
+        var links = document.querySelectorAll('.screen-menu-list a');
+        for (var i = 0; i < links.length; i++) {
+            if (normalizePath(links[i].href) === target) return links[i];
         }
-        return cssReady.then(function () {
-            document.title = doc.title;
-            document.body.className = doc.body.className;
-            if (doc.body.dataset.machine) document.body.dataset.machine = doc.body.dataset.machine;
-            else delete document.body.dataset.machine;
-            document.querySelector('.hmi-title').textContent = doc.querySelector('.hmi-title').textContent;
-            copyMenuState(doc);
-            oldMain.replaceWith(document.importNode(newMain, true));
-            window.scrollTo(0, 0);
-            if (window.hmiRealtime) window.hmiRealtime.restart();
+        return null;
+    }
+
+    function showScreen(link) {
+        var template = document.getElementById('tpl-' + link.dataset.body);
+        var oldMain = document.querySelector('.hmi > main');
+        if (!template || !oldMain) return false;
+        document.querySelectorAll('link[data-page-css]').forEach(function (css) {
+            css.media = css.dataset.pageCss === link.dataset.css ? 'all' : 'not all';
         });
+        document.title = link.dataset.docTitle;
+        document.body.className = link.dataset.body;
+        if (link.dataset.machine) document.body.dataset.machine = link.dataset.machine;
+        else delete document.body.dataset.machine;
+        document.querySelector('.hmi-title').textContent = link.dataset.heading;
+        document.querySelector('.screen-menu-cur').textContent = link.dataset.shortTitle;
+        document.querySelectorAll('.screen-menu-list a').forEach(function (item) {
+            var active = item === link;
+            item.className = active ? 'active' : '';
+            item.parentElement.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        oldMain.replaceWith(template.content.cloneNode(true));
+        window.scrollTo(0, 0);
+        if (window.hmiRealtime) window.hmiRealtime.restart();
+        return true;
     }
 
     function navigate(url, pushHistory) {
         setMenuOpen(false);
-        return fetch(url, { credentials: 'same-origin' })
-            .then(function (r) {
-                if (!r.ok) throw new Error(r.status);
-                return r.text();
-            })
-            .then(function (html) {
-                return swapPage(new DOMParser().parseFromString(html, 'text/html'));
-            })
-            .then(function () {
-                if (pushHistory) history.pushState({}, '', url);
-            })
-            .catch(function () {
-                window.location.href = url;
-            });
+        var link = findScreenLink(url);
+        if (!link || !showScreen(link)) {
+            window.location.href = url;
+            return;
+        }
+        if (pushHistory) history.pushState({}, '', url);
     }
 
     document.addEventListener('click', function (e) {

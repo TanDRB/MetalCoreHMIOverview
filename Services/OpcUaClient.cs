@@ -27,6 +27,7 @@ namespace MetalCoreHMIOverview.Services
         private IReadOnlyList<TagDefinition>? _subscribedTags;
         private string _subscribedTagsKey = string.Empty;
         private DateTime _nextConnectAttemptUtc = DateTime.MinValue;
+        private volatile bool _sessionFaulted;
 
         public OpcUaClient(IOptions<OpcUaOptions> options, ILogger<OpcUaClient> logger)
         {
@@ -34,7 +35,7 @@ namespace MetalCoreHMIOverview.Services
             _logger = logger;
         }
 
-        public bool IsConnected => _session?.Connected == true;
+        public bool IsConnected => _session?.Connected == true && !_sessionFaulted;
 
         public string? LastError { get; private set; }
 
@@ -46,6 +47,7 @@ namespace MetalCoreHMIOverview.Services
             try
             {
                 var session = await EnsureConnectedAsync(ct);
+                if (_sessionFaulted) throw new InvalidOperationException("Mất liên lạc với máy chủ Kepware (keep-alive thất bại)");
                 var sessionChanged = !ReferenceEquals(session, _subscribedSession);
                 if (_subscription == null || sessionChanged || !ReferenceEquals(tags, _subscribedTags))
                 {
@@ -184,6 +186,8 @@ namespace MetalCoreHMIOverview.Services
                 _session = await Session.Create(
                     _applicationConfig, endpoint, false, _options.ApplicationName,
                     (uint)_options.SessionTimeoutMs, identity, null, ct);
+                _sessionFaulted = false;
+                _session.KeepAlive += OnKeepAlive;
                 _logger.LogInformation("Đã kết nối OPC UA ({Url})", _options.EndpointUrl);
                 return _session;
             }
@@ -230,9 +234,16 @@ namespace MetalCoreHMIOverview.Services
             await RemoveSubscriptionAsync();
             var session = _session;
             _session = null;
+            _sessionFaulted = false;
             if (session == null) return;
+            session.KeepAlive -= OnKeepAlive;
             try { await session.CloseAsync(); } catch { }
             session.Dispose();
+        }
+
+        private void OnKeepAlive(ISession session, KeepAliveEventArgs e)
+        {
+            if (ServiceResult.IsBad(e.Status)) _sessionFaulted = true;
         }
 
         private static double? ToDouble(object? value)

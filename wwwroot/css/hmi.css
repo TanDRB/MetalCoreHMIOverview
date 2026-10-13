@@ -387,3 +387,41 @@ body {
     padding: 24px;
     color: var(--text);
 }
+
+.conn-alert {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: none;
+    padding: clamp(6px, 1vh, 12px) 18px;
+    border: 2px solid var(--ng);
+    border-radius: 12px;
+    background: var(--ng-bg);
+    color: #8a0a1b;
+    font-family: var(--font);
+    font-size: clamp(14px, 1.25vw, 22px);
+}
+
+.conn-alert[hidden] {
+    display: none;
+}
+
+.conn-alert .ico {
+    width: 1.5em;
+    height: 1.5em;
+    color: var(--ng);
+    animation: blink .9s ease-in-out infinite alternate;
+}
+
+.conn-alert-title {
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.conn-alert-detail {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: .85;
+}
