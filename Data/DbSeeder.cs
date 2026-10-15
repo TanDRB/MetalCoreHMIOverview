@@ -22,7 +22,7 @@ namespace MetalCoreHMIOverview.Data
             {
                 var prefix = $"M{machineNo:00}";
                 tags.Add(new TagDefinition { Name = $"{prefix}.Status", NodeId = $"{KepwareChannel}.CTL.on#{machineNo}", MachineNo = machineNo, Section = "Machine", Metric = TagMetric.Status });
-                tags.Add(new TagDefinition { Name = $"{prefix}.Temperature.Actual", NodeId = $"{KepwareChannel}.CTL.Temp#{machineNo}", MachineNo = machineNo, Section = "Temperature", Metric = TagMetric.Actual, Unit = "°C", Standard = 70, Tolerance = 10 });
+                tags.Add(new TagDefinition { Name = $"{prefix}.Temperature.Actual", NodeId = $"{KepwareChannel}.CTL.Temp#{machineNo}", MachineNo = machineNo, Section = "Temperature", Metric = TagMetric.Actual, Unit = "°C", Standard = 75, Tolerance = 10 });
                 for (var stage = 1; stage <= 2; stage++)
                 {
                     var device = $"{KepwareChannel}.viscosity#{machineNo}-{stage}";

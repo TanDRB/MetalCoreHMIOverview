@@ -25,7 +25,7 @@ namespace MetalCoreHMIOverview.Services
         {
             var all = _cache.GetAll();
             var plcStandardBySection = all
-                .Where(v => v.Metric == TagMetric.Standard && v.Value.HasValue)
+                .Where(v => v.Metric == TagMetric.Standard && v.Value > 0)
                 .ToDictionary(v => (v.MachineNo, v.Section), v => v.Value);
             IEnumerable<TagValueDto> values = all.Select(v =>
                 v.Metric == TagMetric.Actual && plcStandardBySection.TryGetValue((v.MachineNo, v.Section), out var standard)

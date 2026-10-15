@@ -16,7 +16,7 @@ namespace MetalCoreHMIOverview.Services
         private readonly ITagCache _cache;
         private readonly OpcUaOptions _options;
         private readonly ILogger<TagCollectorWorker> _logger;
-        private readonly Dictionary<int, (double Value, DateTime SavedAtUtc)> _lastSavedByTag = new();
+        private readonly Dictionary<int, (double Value, DateTime SampledAtUtc, DateTime SavedAtUtc)> _lastSavedByTag = new();
 
         public TagCollectorWorker(IServiceScopeFactory scopeFactory, IOpcUaClient opcClient, ITagCache cache,
             IOptions<OpcUaOptions> options, ILogger<TagCollectorWorker> logger)
@@ -89,14 +89,16 @@ namespace MetalCoreHMIOverview.Services
         private void CollectChangedReadings(IEnumerable<OpcSample> samples, List<TagReading> pendingReadings)
         {
             var heartbeat = TimeSpan.FromSeconds(_options.HistoryHeartbeatSec);
+            var minInterval = TimeSpan.FromSeconds(Math.Max(0, _options.HistoryMinIntervalSec));
+            var now = DateTime.UtcNow;
             foreach (var sample in samples)
             {
                 if (!sample.Value.HasValue) continue;
                 var changed = !_lastSavedByTag.TryGetValue(sample.TagId, out var last)
-                    || last.Value != sample.Value.Value
-                    || sample.TimestampUtc - last.SavedAtUtc >= heartbeat;
+                    || (last.Value != sample.Value.Value && now - last.SavedAtUtc >= minInterval)
+                    || sample.TimestampUtc - last.SampledAtUtc >= heartbeat;
                 if (!changed) continue;
-                _lastSavedByTag[sample.TagId] = (sample.Value.Value, sample.TimestampUtc);
+                _lastSavedByTag[sample.TagId] = (sample.Value.Value, sample.TimestampUtc, now);
                 pendingReadings.Add(new TagReading
                 {
                     TagDefinitionId = sample.TagId,

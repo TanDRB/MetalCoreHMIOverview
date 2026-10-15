@@ -2,14 +2,21 @@
     'use strict';
 
     var NO_VALUE = '--';
+    var STOP_TEXT = 'STOP';
     var METRIC = { status: 0, pressure: 1, actual: 2, standard: 3 };
     var FIT_PADDING = 12;
+    var STALE_AFTER_MS = 15000;
+    var RECONNECT_DELAY_MS = 5000;
     var pageType = null;
     var applyPage = null;
     var fitTarget = null;
     var currentMachineNo = 1;
     var eventSource = null;
     var latestTags = null;
+    var latestPayload = null;
+    var lastMessageAt = 0;
+    var serverVersion = null;
+    var reconnectTimer = null;
     var showingNoData = false;
     var kepwareConnected = true;
     var streamConnected = true;
@@ -52,6 +59,7 @@
         return value === null ? NO_VALUE : formatFixed(value, decimals, keepTrailingZeros);
     }
     function resultLabel(state) { return state === 'na' ? NO_VALUE : state === 'ng' ? 'NG' : 'OK'; }
+    function isStopped(status) { return !showingNoData && status.text === STOP_TEXT; }
     function resultStateOf(tag) {
         if (!hasValue(tag) || !tag.result) return 'na';
         return tag.result === 'NG' ? 'ng' : 'ok';
@@ -65,7 +73,7 @@
 
     function machineStatusOf(tag) {
         if (!hasValue(tag)) return { text: 'OFFLINE', on: false };
-        return tag.value >= 1 ? { text: 'START', on: true } : { text: 'STOP', on: false };
+        return tag.value >= 1 ? { text: 'START', on: true } : { text: STOP_TEXT, on: false };
     }
 
     function applyOverview(tags) {
@@ -85,7 +93,7 @@
             setText(find(card, '.t-act-val b'), formatReading(temperature, status.on, 0));
             var pill = find(card, '.t-pill');
             setStateClass(pill, 't-pill', 't-' + state);
-            setTrailingText(pill, resultLabel(state));
+            setTrailingText(pill, isStopped(status) ? STOP_TEXT : resultLabel(state));
             var icon = find(pill, 'use');
             if (icon) icon.setAttribute('href', state === 'ng' ? '#i-cross' : '#i-check');
             card.classList.toggle('is-ng', state === 'ng');
@@ -126,7 +134,9 @@
             { cls: 'c2', actual: tagKey(currentMachineNo, 'Stage2', METRIC.actual), standard: tagKey(currentMachineNo, 'Stage2', METRIC.standard), decimals: 0 },
             { cls: 'c3', actual: tagKey(currentMachineNo, 'Temperature', METRIC.actual), standard: null, decimals: 0 }
         ];
-        var machineOn = machineStatusOf(tags[tagKey(currentMachineNo, 'Machine', METRIC.status)]).on;
+        var status = machineStatusOf(tags[tagKey(currentMachineNo, 'Machine', METRIC.status)]);
+        var machineOn = status.on;
+        var stopped = isStopped(status);
         cards.forEach(function (config) {
             var card = find(document, '.m-card.' + config.cls);
             if (!card) return;
@@ -134,23 +144,31 @@
             var isTemperature = config.standard === null;
             var state = !machineOn ? 'na' : isTemperature ? temperatureStateOf(actual) : resultStateOf(actual);
             var standardValue = null;
-            if (isTemperature) {
-                if (actual && isNumber(actual.standard)) standardValue = actual.standard;
-            } else if (hasValue(tags[config.standard])) {
+            if (!isTemperature && hasValue(tags[config.standard]) && tags[config.standard].value > 0) {
                 standardValue = tags[config.standard].value;
+            } else if (actual && isNumber(actual.standard)) {
+                standardValue = actual.standard;
             }
             setLeadingText(find(card, '.m-std-val b'), standardValue !== null ? formatFixed(standardValue, config.decimals) : NO_VALUE);
             setStateClass(find(card, '.m-actual'), 'm-actual', 'is-' + state);
-            setText(find(card, '.m-value b'), formatReading(actual, machineOn, config.decimals));
+            setText(find(card, '.m-value b'), stopped ? STOP_TEXT : formatReading(actual, machineOn, config.decimals));
+            var tolerance = find(card, '.m-tol');
+            setStateClass(tolerance, 'm-tol', 'is-' + state);
+            if (actual && isNumber(actual.tolerance)) setText(find(tolerance, 'b'), '±' + formatCompact(actual.tolerance));
             var result = find(card, '.m-result');
             setStateClass(result, 'm-result', 'is-' + state);
-            setText(result, resultLabel(state));
+            setText(find(result, 'span'), stopped ? STOP_TEXT : resultLabel(state));
+            var resultIcon = find(result, 'use');
+            if (resultIcon) resultIcon.setAttribute('href', state === 'ng' ? '#i-ring-cross' : '#i-ring-check');
         });
     }
 
     function hideUnitsOfEmptyValues() {
         document.querySelectorAll('b + small').forEach(function (unit) {
-            unit.style.visibility = unit.previousElementSibling.textContent.trim().indexOf(NO_VALUE) === 0 ? 'hidden' : '';
+            var text = unit.previousElementSibling.textContent.trim();
+            var stopped = text === STOP_TEXT;
+            unit.style.display = stopped ? 'none' : '';
+            unit.style.visibility = !stopped && text.indexOf(NO_VALUE) === 0 ? 'hidden' : '';
         });
         document.querySelectorAll('b > small').forEach(function (unit) {
             unit.style.visibility = unit.parentElement.textContent.trim().indexOf(NO_VALUE) === 0 ? 'hidden' : '';
@@ -206,6 +224,14 @@
         } catch (e) {
             return;
         }
+        lastMessageAt = Date.now();
+        if (status.version) {
+            if (serverVersion && serverVersion !== status.version) {
+                window.location.reload();
+                return;
+            }
+            serverVersion = status.version;
+        }
         var wasOnline = isOnline();
         kepwareConnected = !!status.connected;
         renderConnection();
@@ -213,6 +239,9 @@
     }
 
     function onTagsMessage(event) {
+        lastMessageAt = Date.now();
+        if (!streamConnected) onStreamOpen();
+        if (event.data === latestPayload) return;
         var tags = {};
         try {
             JSON.parse(event.data).forEach(function (tag) { tags[tagKey(tag.machineNo, tag.section, tag.metric)] = tag; });
@@ -220,6 +249,7 @@
             return;
         }
         latestTags = tags;
+        latestPayload = event.data;
         renderPage();
     }
 
@@ -234,6 +264,33 @@
         streamConnected = false;
         renderConnection();
         showNoData();
+        if (eventSource && eventSource.readyState === 2) scheduleReconnect();
+    }
+
+    function openStream() {
+        if (eventSource) eventSource.close();
+        lastMessageAt = Date.now();
+        eventSource = new EventSource('/api/tags/stream');
+        eventSource.onopen = onStreamOpen;
+        eventSource.onmessage = onTagsMessage;
+        eventSource.addEventListener('status', onStatusMessage);
+        eventSource.onerror = onStreamError;
+    }
+
+    function scheduleReconnect() {
+        if (reconnectTimer) return;
+        reconnectTimer = setTimeout(function () {
+            reconnectTimer = null;
+            openStream();
+        }, RECONNECT_DELAY_MS);
+    }
+
+    function checkStreamAlive() {
+        if (!eventSource || reconnectTimer || Date.now() - lastMessageAt < STALE_AFTER_MS) return;
+        streamConnected = false;
+        renderConnection();
+        showNoData();
+        openStream();
     }
 
     function restart() {
@@ -248,11 +305,8 @@
             return;
         }
         showNoData();
-        eventSource = new EventSource('/api/tags/stream');
-        eventSource.onopen = onStreamOpen;
-        eventSource.onmessage = onTagsMessage;
-        eventSource.addEventListener('status', onStatusMessage);
-        eventSource.onerror = onStreamError;
+        openStream();
+        setInterval(checkStreamAlive, RECONNECT_DELAY_MS);
     }
 
     window.hmiRealtime = { restart: restart };

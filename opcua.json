@@ -9,6 +9,7 @@
     "UiRefreshMs": 1000,
     "PersistIntervalSec": 10,
     "HistoryHeartbeatSec": 60,
+    "HistoryMinIntervalSec": 1,
     "ReloadTagsIntervalSec": 60,
     "RetentionDays": 30
   }

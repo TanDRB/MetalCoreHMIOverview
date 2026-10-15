@@ -425,3 +425,17 @@ body {
     white-space: nowrap;
     opacity: .85;
 }
+
+@keyframes ng-flash {
+    0%, 100% { background: var(--ng-bg); color: var(--ng); }
+    50% { background: var(--ng); color: #fff; }
+}
+
+.t-act.t-ng,
+.t-pill.t-ng,
+.m-actual.is-ng,
+.m-result.is-ng,
+.v-actual.is-ng,
+.v-box.v-ng {
+    animation: ng-flash 1.2s ease-in-out infinite;
+}

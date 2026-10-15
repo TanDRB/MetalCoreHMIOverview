@@ -29,7 +29,13 @@ namespace MetalCoreHMIOverview.Repositories
                 .Select(g => g.OrderByDescending(x => x.TimestampUtc).First())
                 .ToListAsync(ct);
 
-        public Task<int> DeleteOlderThanAsync(DateTime cutoffUtc, CancellationToken ct = default) =>
-            _db.TagReadings.Where(r => r.TimestampUtc < cutoffUtc).ExecuteDeleteAsync(ct);
+        public async Task<int> DeleteOlderThanAsync(DateTime cutoffUtc, CancellationToken ct = default)
+        {
+            var tagIds = await _db.TagDefinitions.AsNoTracking().Select(t => t.Id).ToListAsync(ct);
+            var deleted = 0;
+            foreach (var tagId in tagIds)
+                deleted += await _db.TagReadings.Where(r => r.TagDefinitionId == tagId && r.TimestampUtc < cutoffUtc).ExecuteDeleteAsync(ct);
+            return deleted;
+        }
     }
 }

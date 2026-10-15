@@ -13,6 +13,7 @@ namespace MetalCoreHMIOverview.Controllers
     {
         private static readonly JsonSerializerOptions StreamJson = new(JsonSerializerDefaults.Web);
         private static readonly TimeSpan KeepAlive = TimeSpan.FromSeconds(3);
+        private static readonly string ServerStartId = DateTime.UtcNow.Ticks.ToString();
 
         private readonly ITagService _tags;
         private readonly ITagCache _cache;
@@ -41,7 +42,7 @@ namespace MetalCoreHMIOverview.Controllers
                     version = await _cache.WaitForChangeAsync(version, KeepAlive, ct);
                     var status = _tags.GetStatus();
                     var statusPayload = JsonSerializer.Serialize(
-                        new { connected = status.IsConnected }, StreamJson);
+                        new { connected = status.IsConnected, version = ServerStartId }, StreamJson);
                     var payload = JsonSerializer.Serialize(_tags.GetLatest(), StreamJson);
                     await Response.WriteAsync($"event: status\ndata: {statusPayload}\n\ndata: {payload}\n\n", ct);
                     await Response.Body.FlushAsync(ct);
