@@ -14,6 +14,7 @@ namespace MetalCoreHMIOverview.Models.Dtos
         public double? Standard { get; set; }
         public double? Tolerance { get; set; }
         public bool IsGood { get; set; }
+        public string? Quality { get; set; }
         public DateTime TimestampUtc { get; set; }
         public string? Result =>
             Metric == TagMetric.Actual && Value.HasValue && Standard.HasValue && Tolerance.HasValue
@@ -28,7 +29,7 @@ namespace MetalCoreHMIOverview.Models.Dtos
         public bool IsGood { get; set; }
     }
 
-    public record OpcSample(int TagId, double? Value, bool IsGood, DateTime TimestampUtc);
+    public record OpcSample(int TagId, double? Value, bool IsGood, DateTime TimestampUtc, string? Quality = null);
 
     public record OpcNodeDto(string NodeId, string DisplayName, string NodeClass, bool HasChildren);
 

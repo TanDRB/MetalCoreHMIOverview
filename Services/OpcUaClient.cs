@@ -21,6 +21,7 @@ namespace MetalCoreHMIOverview.Services
         private readonly SemaphoreSlim _connectLock = new(1, 1);
         private readonly ConcurrentDictionary<int, OpcSample> _latestSampleByTag = new();
         private readonly ConcurrentDictionary<int, byte> _badQualityLogged = new();
+        private readonly ConcurrentDictionary<int, (double Value, DateTime AtUtc)> _lastGoodByTag = new();
         private ApplicationConfiguration? _applicationConfig;
         private ISession? _session;
         private Subscription? _subscription;
@@ -28,7 +29,9 @@ namespace MetalCoreHMIOverview.Services
         private IReadOnlyList<TagDefinition>? _subscribedTags;
         private string _subscribedTagsKey = string.Empty;
         private DateTime _nextConnectAttemptUtc = DateTime.MinValue;
+        private const int KeepAliveFailuresBeforeFault = 4;
         private volatile bool _sessionFaulted;
+        private int _keepAliveFailures;
 
         public OpcUaClient(IOptions<OpcUaOptions> options, ILogger<OpcUaClient> logger)
         {
@@ -59,7 +62,7 @@ namespace MetalCoreHMIOverview.Services
                 }
                 LastError = null;
                 return tags
-                    .Select(t => _latestSampleByTag.TryGetValue(t.Id, out var sample) ? sample : new OpcSample(t.Id, null, false, now))
+                    .Select(t => HoldRecentValue(_latestSampleByTag.TryGetValue(t.Id, out var sample) ? sample : new OpcSample(t.Id, null, false, now), now))
                     .ToList();
             }
             catch (OperationCanceledException) { throw; }
@@ -104,13 +107,20 @@ namespace MetalCoreHMIOverview.Services
             _connectLock.Dispose();
         }
 
-        private static IReadOnlyList<OpcSample> EmptySamples(IReadOnlyList<TagDefinition> tags, DateTime now) =>
-            tags.Select(t => new OpcSample(t.Id, null, false, now)).ToList();
+        private OpcSample HoldRecentValue(OpcSample sample, DateTime now)
+        {
+            if (sample.Value.HasValue) return sample;
+            if (!_lastGoodByTag.TryGetValue(sample.TagId, out var last)) return sample;
+            if ((now - last.AtUtc).TotalSeconds > _options.StaleValueHoldSec) return sample;
+            return sample with { Value = last.Value };
+        }
+
+        private IReadOnlyList<OpcSample> EmptySamples(IReadOnlyList<TagDefinition> tags, DateTime now) =>
+            tags.Select(t => HoldRecentValue(new OpcSample(t.Id, null, false, now), now)).ToList();
 
         private async Task CreateSubscriptionAsync(ISession session, IReadOnlyList<TagDefinition> tags, string tagsKey, CancellationToken ct)
         {
             await RemoveSubscriptionAsync();
-            _latestSampleByTag.Clear();
             _badQualityLogged.Clear();
             var subscription = new Subscription(session.DefaultSubscription)
             {
@@ -142,7 +152,11 @@ namespace MetalCoreHMIOverview.Services
             session.AddSubscription(subscription);
             await subscription.CreateAsync(ct);
             foreach (var item in subscription.MonitoredItems.Where(i => i.Status?.Error != null && ServiceResult.IsBad(i.Status.Error)))
-                _logger.LogWarning("Kepware không đọc được tag {TagId} {NodeId}: {Error}", item.DisplayName, item.StartNodeId, item.Status.Error.StatusCode);
+            {
+                _logger.LogWarning("Kepware không đọc được tag {TagId} {NodeId}: {Error}", item.DisplayName, item.StartNodeId, item.Status?.Error?.StatusCode);
+                if (int.TryParse(item.DisplayName, out var failedTagId))
+                    _latestSampleByTag[failedTagId] = new OpcSample(failedTagId, null, false, DateTime.UtcNow, item.Status?.Error?.StatusCode.ToString());
+            }
             _subscription = subscription;
             _subscribedSession = session;
             _subscribedTagsKey = tagsKey;
@@ -157,7 +171,9 @@ namespace MetalCoreHMIOverview.Services
                 var isGood = StatusCode.IsGood(value.StatusCode);
                 if (!isGood && _badQualityLogged.TryAdd(tagId, 0))
                     _logger.LogWarning("Tag {TagId} {NodeId} có chất lượng xấu: {Status}", tagId, item.StartNodeId, value.StatusCode);
-                _latestSampleByTag[tagId] = new OpcSample(tagId, ToDouble(value.Value), isGood, DateTime.UtcNow);
+                var number = ToDouble(value.Value);
+                if (number.HasValue) _lastGoodByTag[tagId] = (number.Value, DateTime.UtcNow);
+                _latestSampleByTag[tagId] = new OpcSample(tagId, number, isGood, DateTime.UtcNow, value.StatusCode.ToString());
             }
         }
 
@@ -193,6 +209,7 @@ namespace MetalCoreHMIOverview.Services
                     _applicationConfig, endpoint, false, _options.ApplicationName,
                     (uint)_options.SessionTimeoutMs, identity, null, ct);
                 _sessionFaulted = false;
+                _keepAliveFailures = 0;
                 _session.KeepAlive += OnKeepAlive;
                 _logger.LogInformation("Đã kết nối OPC UA ({Url})", _options.EndpointUrl);
                 return _session;
@@ -249,7 +266,12 @@ namespace MetalCoreHMIOverview.Services
 
         private void OnKeepAlive(ISession session, KeepAliveEventArgs e)
         {
-            if (ServiceResult.IsBad(e.Status)) _sessionFaulted = true;
+            if (!ServiceResult.IsBad(e.Status))
+            {
+                _keepAliveFailures = 0;
+                return;
+            }
+            if (Interlocked.Increment(ref _keepAliveFailures) >= KeepAliveFailuresBeforeFault) _sessionFaulted = true;
         }
 
         private static double? ToDouble(object? value)

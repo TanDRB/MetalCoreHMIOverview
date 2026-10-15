@@ -23,12 +23,6 @@ namespace MetalCoreHMIOverview.Repositories
                 .Take(take)
                 .ToListAsync(ct);
 
-        public Task<List<TagReading>> GetLatestReadingPerTagAsync(CancellationToken ct = default) =>
-            _db.TagReadings.AsNoTracking()
-                .GroupBy(r => r.TagDefinitionId)
-                .Select(g => g.OrderByDescending(x => x.TimestampUtc).First())
-                .ToListAsync(ct);
-
         public async Task<int> DeleteOlderThanAsync(DateTime cutoffUtc, CancellationToken ct = default)
         {
             var tagIds = await _db.TagDefinitions.AsNoTracking().Select(t => t.Id).ToListAsync(ct);

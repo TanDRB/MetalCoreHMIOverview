@@ -36,7 +36,6 @@ namespace MetalCoreHMIOverview.Services
             var nextSaveUtc = DateTime.UtcNow.AddSeconds(_options.PersistIntervalSec);
             var nextCleanupUtc = DateTime.UtcNow.AddMinutes(1);
             var pendingReadings = new List<TagReading>();
-            var restoredLastKnown = false;
             while (!stoppingToken.IsCancellationRequested)
             {
                 try
@@ -46,12 +45,6 @@ namespace MetalCoreHMIOverview.Services
                         using var scope = _scopeFactory.CreateScope();
                         tags = await LoadTagDefinitionsAsync(scope, stoppingToken);
                         scaleByTag = tags.ToDictionary(t => t.Id, t => t.Scale);
-                        _cache.Update(tags, tags.Select(t => new OpcSample(t.Id, null, false, DateTime.UtcNow)));
-                        if (!restoredLastKnown)
-                        {
-                            restoredLastKnown = true;
-                            await RestoreLastKnownValuesAsync(scope, tags, stoppingToken);
-                        }
                         nextReloadUtc = DateTime.UtcNow.AddSeconds(_options.ReloadTagsIntervalSec);
                     }
                     var samples = await _opcClient.GetLatestSamplesAsync(tags, stoppingToken);
@@ -121,20 +114,6 @@ namespace MetalCoreHMIOverview.Services
                 _logger.LogWarning("Không đọc được danh sách tag từ database, dùng danh sách mặc định: {Message}", ex.Message);
             }
             return DbSeeder.DefaultTags();
-        }
-
-        private async Task RestoreLastKnownValuesAsync(IServiceScope scope, List<TagDefinition> tags, CancellationToken ct)
-        {
-            try
-            {
-                var lastReadings = await scope.ServiceProvider.GetRequiredService<ITagReadingRepository>().GetLatestReadingPerTagAsync(ct);
-                _cache.Update(tags, lastReadings.Select(r => new OpcSample(r.TagDefinitionId, r.Value, false, r.TimestampUtc)));
-                _logger.LogInformation("Đã nạp {Count} giá trị cuối cùng từ database", lastReadings.Count);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning("Không nạp được giá trị cuối từ database: {Message}", ex.Message);
-            }
         }
 
         private async Task SaveReadingsAsync(List<TagReading> pendingReadings, CancellationToken ct)

@@ -25,7 +25,7 @@ namespace MetalCoreHMIOverview.Data
                 tags.Add(new TagDefinition { Name = $"{prefix}.Temperature.Actual", NodeId = $"{KepwareChannel}.CTL.Temp#{machineNo}", MachineNo = machineNo, Section = "Temperature", Metric = TagMetric.Actual, Unit = "°C", Standard = 75, Tolerance = 10 });
                 for (var stage = 1; stage <= 2; stage++)
                 {
-                    var device = $"{KepwareChannel}.viscosity#{machineNo}-{stage}";
+                    var device = $"{KepwareChannel}#{machineNo}.viscosity#{machineNo}-{stage}";
                     var section = $"Stage{stage}";
                     var standard = stage == 1 ? 16.0 : 19.0;
                     tags.Add(new TagDefinition { Name = $"{prefix}.{section}.Pressure", NodeId = $"{device}.PPM", MachineNo = machineNo, Section = section, Metric = TagMetric.Pressure, Unit = "PPM" });
