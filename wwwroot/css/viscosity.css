@@ -5,12 +5,12 @@
 }
 
 .visc .hmi-title {
-    font-size: clamp(16px, 2vw, 40px);
+    font-size: clamp(14px, 1.6vw, 30px);
     letter-spacing: 0;
 }
 
 .visc .brand-logo {
-    height: clamp(22px, 2.1vw, 44px);
+    height: clamp(16px, 1.5vw, 30px);
 }
 
 .v-board {
@@ -51,7 +51,7 @@
     padding: .45em .9em;
     background: var(--tint);
     color: var(--text);
-    font-size: clamp(14px, min(1.6vw, 3vh), 30px);
+    font-size: clamp(12px, min(1.3vw, 2.5vh), 24px);
 }
 
 .v-panel-head h2 {
@@ -90,13 +90,13 @@
     grid-template-rows: auto repeat(8, minmax(0, 1fr));
     gap: 4px;
     padding: 6px 8px 8px;
-    font-size: clamp(11px, min(1.45vw, 2.9vh), 32px);
+    font-size: clamp(10px, min(1.15vw, 2.3vh), 24px);
 }
 
 .v-thead,
 .v-tr {
     display: grid;
-    grid-template-columns: .55fr 1.5fr 1.2fr 1fr 1fr .95fr 1.3fr;
+    grid-template-columns: .5fr 1.4fr 1.1fr .95fr .85fr .95fr .9fr 1.2fr;
     gap: 4px;
     min-height: 0;
 }
@@ -185,11 +185,13 @@
 }
 
 .v-std,
+.v-tol,
 .v-diff {
     color: var(--text);
 }
 
 .v-std .v-val b,
+.v-tol .v-val b,
 .v-diff .v-val b {
     font-size: 1.4em;
     font-weight: 800;
@@ -264,7 +266,7 @@
 @media (max-width: 520px) {
     .v-thead,
     .v-tr {
-        grid-template-columns: .6fr 1.45fr 1.1fr .95fr .95fr .9fr 1.2fr;
+        grid-template-columns: .55fr 1.35fr 1fr .9fr .8fr .9fr .85fr 1.1fr;
         gap: 2px;
     }
 
