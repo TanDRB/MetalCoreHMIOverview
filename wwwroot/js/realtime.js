@@ -130,6 +130,7 @@
             setIcon(statusCell, started ? '#i-play' : '#i-stop');
             setText(find(row, '.v-pressure b'), formatReading(pressure, status.on, 0));
             setText(find(row, '.v-std b'), hasStandard ? formatFixed(standard.value, 1, true) : NO_VALUE);
+            setText(find(row, '.v-tol b'), actual && isNumber(actual.tolerance) ? '±' + formatFixed(actual.tolerance, 1, true) : NO_VALUE);
             setStateClass(find(row, '.v-act'), 'v-cell v-act', 'is-' + state);
             setText(find(row, '.v-act b'), formatReading(actual, status.on, 1, true));
             var diff = showingNoData ? null : !status.on ? 0 : hasValue(actual) && hasStandard ? roundHalfUp(actual.value - standard.value, 1) : null;
