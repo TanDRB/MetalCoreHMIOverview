@@ -1,45 +1,43 @@
 @{
     var stages = new[]
     {
-        (Key: "s1", Title: "PAINTING STAGE 1 - 205"),
-        (Key: "s2", Title: "PAINTING STAGE 2 - 6108"),
+        (Key: "s1", Section: "Stage1", Title: "PAINTING STAGE 1", Product: "205"),
+        (Key: "s2", Section: "Stage2", Title: "PAINTING STAGE 2", Product: "6108"),
     };
 }
 
-<main class="v-list">
-    @for (var machineNo = 1; machineNo <= MachineConfig.Count; machineNo++)
+<main class="v-board">
+    @foreach (var stage in stages)
     {
-        <section class="v-row" data-machine="@machineNo">
-            <div class="v-name">
-                <span class="v-name-txt">CTL METALCORE</span>
-                <span class="v-name-no">@machineNo.ToString("00")</span>
-            </div>
-            @foreach (var stage in stages)
-            {
-                <div class="v-stage @stage.Key">
-                    <div class="v-bar">@stage.Title</div>
-                    <div class="v-cells">
-                        <div class="v-cell" data-label="STATUS">
-                            <span class="v-box v-na">OFFLINE</span>
-                        </div>
-                        <div class="v-cell" data-label="PRESSURE">
-                            <span class="v-box v-neutral"><span class="v-val"><b>--</b><small>PPM</small></span></span>
-                        </div>
-                        <div class="v-cell" data-label="TIÊU CHUẨN">
-                            <span class="v-box v-neutral"><span class="v-val"><b>--</b></span></span>
-                        </div>
-                        <div class="v-cell" data-label="THỰC TẾ">
-                            <span class="v-box v-actual is-na"><span class="v-val"><b>--</b><small>(s)</small></span></span>
-                        </div>
-                        <div class="v-cell" data-label="DIFF.">
-                            <span class="v-box v-neutral"><span class="v-val"><b>--</b><small>(s)</small></span></span>
-                        </div>
-                        <div class="v-cell" data-label="KẾT QUẢ">
-                            <span class="v-box v-na">--</span>
-                        </div>
-                    </div>
+        <section class="v-panel @stage.Key" data-section="@stage.Section">
+            <header class="v-panel-head">
+                <svg class="ico v-palette"><use href="#i-palette" /></svg>
+                <h2>@stage.Title - <b>@stage.Product</b></h2>
+                <span class="v-badge">@MachineConfig.Count Machines</span>
+            </header>
+            <div class="v-table">
+                <div class="v-thead">
+                    <span>No.</span>
+                    <span>Status</span>
+                    <span>Pressure<small>(PPM)</small></span>
+                    <span>Tiêu chuẩn<small>(s)</small></span>
+                    <span>Thực tế<small>(s)</small></span>
+                    <span>Diff.<small>(s)</small></span>
+                    <span>Kết quả</span>
                 </div>
-            }
+                @for (var machineNo = 1; machineNo <= MachineConfig.Count; machineNo++)
+                {
+                    <div class="v-tr" data-machine="@machineNo">
+                        <span class="v-cell v-no">@machineNo.ToString("00")</span>
+                        <span class="v-cell v-st is-off"><svg class="ico"><use href="#i-stop" /></svg>OFFLINE</span>
+                        <span class="v-cell v-pressure"><span class="v-val"><b>--</b><small>PPM</small></span></span>
+                        <span class="v-cell v-std"><span class="v-val"><b>--</b></span></span>
+                        <span class="v-cell v-act is-na"><span class="v-val"><b>--</b></span></span>
+                        <span class="v-cell v-diff"><span class="v-val"><b>--</b></span></span>
+                        <span class="v-cell v-rs is-na"><svg class="ico"><use href="#i-check" /></svg>--</span>
+                    </div>
+                }
+            </div>
         </section>
     }
 </main>

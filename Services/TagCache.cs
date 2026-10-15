@@ -32,13 +32,10 @@ namespace MetalCoreHMIOverview.Services
         {
             var definitionById = definitions.ToDictionary(d => d.Id);
             var changed = false;
-            foreach (var received in samples)
+            foreach (var sample in samples)
             {
-                if (!definitionById.TryGetValue(received.TagId, out var definition)) continue;
-                var sample = received;
-                if (sample.Value == null && _latestByTag.TryGetValue(sample.TagId, out var previous) && previous.Value != null)
-                    sample = new OpcSample(sample.TagId, previous.Value, false, previous.TimestampUtc);
-                if (!_latestByTag.TryGetValue(sample.TagId, out var current) || current.Value != sample.Value || current.IsGood != sample.IsGood
+                if (!definitionById.TryGetValue(sample.TagId, out var definition)) continue;
+                if (!_latestByTag.TryGetValue(sample.TagId, out var current) || current.Value != sample.Value || current.IsGood != sample.IsGood || current.Quality != sample.Quality
                     || current.Standard != definition.Standard || current.Tolerance != definition.Tolerance)
                     changed = true;
                 _latestByTag[sample.TagId] = new TagValueDto
@@ -53,9 +50,10 @@ namespace MetalCoreHMIOverview.Services
                     Tolerance = definition.Tolerance,
                     Value = sample.Value,
                     IsGood = sample.IsGood,
+                    Quality = sample.Quality,
                     TimestampUtc = sample.TimestampUtc
                 };
-                Interlocked.Exchange(ref _lastReadTicks, Math.Max(Interlocked.Read(ref _lastReadTicks), received.TimestampUtc.Ticks));
+                Interlocked.Exchange(ref _lastReadTicks, Math.Max(Interlocked.Read(ref _lastReadTicks), sample.TimestampUtc.Ticks));
             }
             foreach (var id in _latestByTag.Keys.Where(id => !definitionById.ContainsKey(id)))
                 if (_latestByTag.TryRemove(id, out _)) changed = true;

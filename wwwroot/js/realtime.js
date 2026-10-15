@@ -58,6 +58,11 @@
         var value = readingOf(tag, machineOn);
         return value === null ? NO_VALUE : formatFixed(value, decimals, keepTrailingZeros);
     }
+    function stageStatusOf(pressure, machineStatusTag) {
+        if (hasValue(pressure)) return pressure.value > 0 ? { text: 'START', on: true } : { text: STOP_TEXT, on: false };
+        var machine = machineStatusOf(machineStatusTag);
+        return machine.text === 'OFFLINE' ? { text: 'OFFLINE', on: true } : machine;
+    }
     function resultLabel(state) { return state === 'na' ? NO_VALUE : state === 'ng' ? 'NG' : 'OK'; }
     function isStopped(status) { return !showingNoData && status.text === STOP_TEXT; }
     function resultStateOf(tag) {
@@ -100,31 +105,40 @@
         });
     }
 
+    function setIcon(el, href) {
+        var svg = find(el, 'svg');
+        if (!svg) return;
+        svg.style.display = href ? '' : 'none';
+        var use = find(svg, 'use');
+        if (use && href) use.setAttribute('href', href);
+    }
+
     function applyViscosity(tags) {
-        document.querySelectorAll('.v-row').forEach(function (row) {
+        document.querySelectorAll('.v-tr').forEach(function (row) {
             var machineNo = +row.dataset.machine;
-            var status = machineStatusOf(tags[tagKey(machineNo, 'Machine', METRIC.status)]);
-            row.querySelectorAll('.v-stage').forEach(function (stage) {
-                var section = stage.classList.contains('s1') ? 'Stage1' : 'Stage2';
-                var actual = tags[tagKey(machineNo, section, METRIC.actual)];
-                var pressure = tags[tagKey(machineNo, section, METRIC.pressure)];
-                var standard = tags[tagKey(machineNo, section, METRIC.standard)];
-                var state = status.on ? resultStateOf(actual) : 'na';
-                var hasStandard = hasValue(standard);
-                var cell = function (label) { return find(stage, '.v-cell[data-label="' + label + '"]'); };
-                var statusBox = find(cell('STATUS'), '.v-box');
-                setStateClass(statusBox, 'v-box', status.on ? 'v-ok' : 'v-na');
-                setTrailingText(statusBox, status.text);
-                setText(find(cell('PRESSURE'), 'b'), formatReading(pressure, status.on, 0));
-                setText(find(cell('TIÊU CHUẨN'), 'b'), hasStandard ? formatFixed(standard.value, 1, true) : NO_VALUE);
-                setStateClass(find(cell('THỰC TẾ'), '.v-box'), 'v-box v-actual', 'is-' + state);
-                setText(find(cell('THỰC TẾ'), 'b'), formatReading(actual, status.on, 1, true));
-                var diff = showingNoData ? null : !status.on ? 0 : hasValue(actual) && hasStandard ? roundHalfUp(actual.value - standard.value, 1) : null;
-                setText(find(cell('DIFF.'), 'b'), diff === null ? NO_VALUE : (diff > 0 ? '+' : '') + formatFixed(diff, 1, true));
-                var result = find(cell('KẾT QUẢ'), '.v-box');
-                setStateClass(result, 'v-box', state === 'ok' ? 'v-ok' : state === 'ng' ? 'v-ng' : 'v-na');
-                setTrailingText(result, resultLabel(state));
-            });
+            var section = row.closest('.v-panel').dataset.section;
+            var actual = tags[tagKey(machineNo, section, METRIC.actual)];
+            var pressure = tags[tagKey(machineNo, section, METRIC.pressure)];
+            var standard = tags[tagKey(machineNo, section, METRIC.standard)];
+            var status = stageStatusOf(pressure, tags[tagKey(machineNo, 'Machine', METRIC.status)]);
+            var state = status.on ? resultStateOf(actual) : 'na';
+            var hasStandard = hasValue(standard);
+            var started = status.text === 'START';
+            var statusCell = find(row, '.v-st');
+            setStateClass(statusCell, 'v-cell v-st', started ? 'is-on' : status.text === STOP_TEXT ? 'is-off' : 'is-off is-na');
+            setTrailingText(statusCell, status.text);
+            setIcon(statusCell, started ? '#i-play' : '#i-stop');
+            setText(find(row, '.v-pressure b'), formatReading(pressure, status.on, 0));
+            setText(find(row, '.v-std b'), hasStandard ? formatFixed(standard.value, 1, true) : NO_VALUE);
+            setStateClass(find(row, '.v-act'), 'v-cell v-act', 'is-' + state);
+            setText(find(row, '.v-act b'), formatReading(actual, status.on, 1, true));
+            var diff = showingNoData ? null : !status.on ? 0 : hasValue(actual) && hasStandard ? roundHalfUp(actual.value - standard.value, 1) : null;
+            setStateClass(find(row, '.v-diff'), 'v-cell v-diff', state === 'ng' ? 'is-ng' : '');
+            setText(find(row, '.v-diff b'), diff === null ? NO_VALUE : (diff > 0 ? '+' : '') + formatFixed(diff, 1, true));
+            var result = find(row, '.v-rs');
+            setStateClass(result, 'v-cell v-rs', 'is-' + state);
+            setTrailingText(result, resultLabel(state));
+            setIcon(result, state === 'ng' ? '#i-alert' : '#i-check');
         });
     }
 
@@ -298,7 +312,7 @@
         pageType = classes.contains('ovw') ? 'ovw' : classes.contains('visc') ? 'visc' : classes.contains('mach') ? 'mach' : null;
         if (!pageType || !window.EventSource) return;
         applyPage = { ovw: applyOverview, visc: applyViscosity, mach: applyMachine }[pageType];
-        fitTarget = { ovw: ['.t-act-val', '.t-act'], visc: ['.v-val', '.v-box'], mach: ['.m-value', '.m-actual'] }[pageType];
+        fitTarget = { ovw: ['.t-act-val', '.t-act'], visc: ['.v-tr .v-val', '.v-tr .v-cell'], mach: ['.m-value', '.m-actual'] }[pageType];
         currentMachineNo = +(document.body.dataset.machine || 1);
         if (eventSource) {
             renderPage();

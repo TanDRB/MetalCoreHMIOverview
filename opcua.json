@@ -5,11 +5,12 @@
     "Username": "",
     "Password": "",
     "SessionTimeoutMs": 60000,
-    "PollIntervalMs": 250,
-    "UiRefreshMs": 1000,
+    "PollIntervalMs": 100,
+    "UiRefreshMs": 100,
     "PersistIntervalSec": 10,
     "HistoryHeartbeatSec": 60,
     "HistoryMinIntervalSec": 1,
+    "StaleValueHoldSec": 60,
     "ReloadTagsIntervalSec": 60,
     "RetentionDays": 30
   }

@@ -17,6 +17,8 @@ namespace MetalCoreHMIOverview.Models.Options
         public int HistoryHeartbeatSec { get; set; } = 60;
         public double HistoryMinIntervalSec { get; set; } = 1;
 
+        public int StaleValueHoldSec { get; set; } = 60;
+
         public int ReloadTagsIntervalSec { get; set; } = 60;
 
         public int RetentionDays { get; set; } = 30;
