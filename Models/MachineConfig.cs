@@ -2,6 +2,6 @@ namespace MetalCoreHMIOverview.Models
 {
     public static class MachineConfig
     {
-        public const int Count = 8;
+        public const int DefaultCount = 8;
     }
 }

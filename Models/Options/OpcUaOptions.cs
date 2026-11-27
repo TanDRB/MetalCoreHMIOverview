@@ -13,14 +13,8 @@ namespace MetalCoreHMIOverview.Models.Options
 
         public int UiRefreshMs { get; set; } = 1000;
 
-        public int PersistIntervalSec { get; set; } = 10;
-        public int HistoryHeartbeatSec { get; set; } = 60;
-        public double HistoryMinIntervalSec { get; set; } = 1;
-
         public int StaleValueHoldSec { get; set; } = 60;
 
-        public int ReloadTagsIntervalSec { get; set; } = 60;
-
-        public int RetentionDays { get; set; } = 30;
+        public int ReloadTagsIntervalSec { get; set; } = 1800;
     }
 }

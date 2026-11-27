@@ -9,21 +9,25 @@ namespace MetalCoreHMIOverview.Services
 {
     public class TagCollectorWorker : BackgroundService
     {
-        private const int MaxPendingReadings = 50_000;
+        private const int RetryLoadSeconds = 5;
+        private const int FallbackRetrySeconds = 60;
 
         private readonly IServiceScopeFactory _scopeFactory;
-        private readonly IOpcUaClient _opcClient;
+        private readonly IOpcUaClientPool _clientPool;
         private readonly ITagCache _cache;
+        private readonly IMachineCatalog _machineCatalog;
+        private readonly ITagReloadSignal _reloadSignal;
         private readonly OpcUaOptions _options;
         private readonly ILogger<TagCollectorWorker> _logger;
-        private readonly Dictionary<int, (double Value, DateTime SampledAtUtc, DateTime SavedAtUtc)> _lastSavedByTag = new();
 
-        public TagCollectorWorker(IServiceScopeFactory scopeFactory, IOpcUaClient opcClient, ITagCache cache,
-            IOptions<OpcUaOptions> options, ILogger<TagCollectorWorker> logger)
+        public TagCollectorWorker(IServiceScopeFactory scopeFactory, IOpcUaClientPool clientPool, ITagCache cache,
+            IMachineCatalog machineCatalog, ITagReloadSignal reloadSignal, IOptions<OpcUaOptions> options, ILogger<TagCollectorWorker> logger)
         {
             _scopeFactory = scopeFactory;
-            _opcClient = opcClient;
+            _clientPool = clientPool;
             _cache = cache;
+            _machineCatalog = machineCatalog;
+            _reloadSignal = reloadSignal;
             _options = options.Value;
             _logger = logger;
         }
@@ -31,43 +35,35 @@ namespace MetalCoreHMIOverview.Services
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             var tags = new List<TagDefinition>();
+            var groups = new List<(KepwareConnection Connection, List<TagDefinition> Tags)>();
             var scaleByTag = new Dictionary<int, double>();
             var nextReloadUtc = DateTime.MinValue;
-            var nextSaveUtc = DateTime.UtcNow.AddSeconds(_options.PersistIntervalSec);
-            var nextCleanupUtc = DateTime.UtcNow.AddMinutes(1);
-            var pendingReadings = new List<TagReading>();
             while (!stoppingToken.IsCancellationRequested)
             {
                 try
                 {
-                    if (DateTime.UtcNow >= nextReloadUtc)
+                    if (DateTime.UtcNow >= nextReloadUtc || _reloadSignal.Consume())
                     {
-                        using var scope = _scopeFactory.CreateScope();
-                        tags = await LoadTagDefinitionsAsync(scope, stoppingToken);
+                        var configuration = await LoadConfigurationAsync(stoppingToken);
+                        tags = configuration.Tags;
                         scaleByTag = tags.ToDictionary(t => t.Id, t => t.Scale);
-                        nextReloadUtc = DateTime.UtcNow.AddSeconds(_options.ReloadTagsIntervalSec);
+                        groups = configuration.Connections
+                            .Select(c => (Connection: c, Tags: tags.Where(t => t.ConnectionId == c.Id).ToList()))
+                            .Where(g => g.Tags.Count > 0)
+                            .ToList();
+                        await _clientPool.RetainAsync(groups.Select(g => g.Connection.Id).ToList());
+                        await _machineCatalog.RefreshAsync(stoppingToken);
+                        var reloadAfterSeconds = tags.Count == 0 ? RetryLoadSeconds : configuration.IsFallback ? FallbackRetrySeconds : _options.ReloadTagsIntervalSec;
+                        nextReloadUtc = DateTime.UtcNow.AddSeconds(reloadAfterSeconds);
                     }
-                    var samples = await _opcClient.GetLatestSamplesAsync(tags, stoppingToken);
+                    var results = await Task.WhenAll(groups.Select(g => _clientPool.GetOrCreate(g.Connection).GetLatestSamplesAsync(g.Tags, stoppingToken)));
+                    var samples = results.SelectMany(r => r).ToList();
                     var scaledSamples = samples
                         .Select(s => s.Value.HasValue && scaleByTag.TryGetValue(s.TagId, out var scale) && scale != 1
                             ? s with { Value = Math.Round(s.Value.Value * scale, 4) }
                             : s)
                         .ToList();
                     _cache.Update(tags, scaledSamples);
-                    CollectChangedReadings(scaledSamples, pendingReadings);
-                    if (DateTime.UtcNow >= nextSaveUtc)
-                    {
-                        nextSaveUtc = DateTime.UtcNow.AddSeconds(_options.PersistIntervalSec);
-                        await SaveReadingsAsync(pendingReadings, stoppingToken);
-                    }
-                    if (_options.RetentionDays > 0 && DateTime.UtcNow >= nextCleanupUtc)
-                    {
-                        nextCleanupUtc = DateTime.UtcNow.AddHours(1);
-                        using var scope = _scopeFactory.CreateScope();
-                        var readings = scope.ServiceProvider.GetRequiredService<ITagReadingRepository>();
-                        var deleted = await readings.DeleteOlderThanAsync(DateTime.UtcNow.AddDays(-_options.RetentionDays), stoppingToken);
-                        if (deleted > 0) _logger.LogInformation("Đã xóa {Count} bản ghi lịch sử cũ", deleted);
-                    }
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
                 catch (Exception ex)
@@ -79,58 +75,21 @@ namespace MetalCoreHMIOverview.Services
             }
         }
 
-        private void CollectChangedReadings(IEnumerable<OpcSample> samples, List<TagReading> pendingReadings)
+        private async Task<ActiveConfiguration> LoadConfigurationAsync(CancellationToken ct)
         {
-            var heartbeat = TimeSpan.FromSeconds(_options.HistoryHeartbeatSec);
-            var minInterval = TimeSpan.FromSeconds(Math.Max(0, _options.HistoryMinIntervalSec));
-            var now = DateTime.UtcNow;
-            foreach (var sample in samples)
-            {
-                if (!sample.Value.HasValue) continue;
-                var changed = !_lastSavedByTag.TryGetValue(sample.TagId, out var last)
-                    || (last.Value != sample.Value.Value && now - last.SavedAtUtc >= minInterval)
-                    || sample.TimestampUtc - last.SampledAtUtc >= heartbeat;
-                if (!changed) continue;
-                _lastSavedByTag[sample.TagId] = (sample.Value.Value, sample.TimestampUtc, now);
-                pendingReadings.Add(new TagReading
-                {
-                    TagDefinitionId = sample.TagId,
-                    Value = sample.Value,
-                    IsGood = sample.IsGood,
-                    TimestampUtc = sample.TimestampUtc
-                });
-            }
-        }
-
-        private async Task<List<TagDefinition>> LoadTagDefinitionsAsync(IServiceScope scope, CancellationToken ct)
-        {
-            try
-            {
-                var definitions = await scope.ServiceProvider.GetRequiredService<ITagDefinitionRepository>().GetEnabledTagsAsync(ct);
-                if (definitions.Count > 0) return definitions;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogWarning("Không đọc được danh sách tag từ database, dùng danh sách mặc định: {Message}", ex.Message);
-            }
-            return DbSeeder.DefaultTags();
-        }
-
-        private async Task SaveReadingsAsync(List<TagReading> pendingReadings, CancellationToken ct)
-        {
-            if (pendingReadings.Count == 0) return;
             try
             {
                 using var scope = _scopeFactory.CreateScope();
-                var readings = scope.ServiceProvider.GetRequiredService<ITagReadingRepository>();
-                await readings.AddReadingsAsync(pendingReadings, ct);
-                pendingReadings.Clear();
+                var configuration = await scope.ServiceProvider.GetRequiredService<ISettingsRepository>().GetActiveConfigurationAsync(ct);
+                if (configuration.Tags.Count > 0) return configuration;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogWarning("Ghi SQL Server lỗi: {Message}", ex.Message);
-                if (pendingReadings.Count > MaxPendingReadings) pendingReadings.RemoveRange(0, pendingReadings.Count - MaxPendingReadings);
+                _logger.LogWarning("Không đọc được cấu hình từ database, dùng cấu hình mặc định: {Message}", ex.Message);
             }
+            var connection = DbSeeder.DefaultConnection(_options);
+            connection.Id = DbSeeder.DefaultConnectionId;
+            return new ActiveConfiguration(new List<KepwareConnection> { connection }, new List<Machine>(), DbSeeder.DefaultTags(), IsFallback: true);
         }
     }
 }

@@ -6,12 +6,12 @@
     "Password": "",
     "SessionTimeoutMs": 60000,
     "PollIntervalMs": 100,
-    "UiRefreshMs": 100,
-    "PersistIntervalSec": 10,
-    "HistoryHeartbeatSec": 60,
-    "HistoryMinIntervalSec": 1,
+    "UiRefreshMs": 200,
     "StaleValueHoldSec": 60,
-    "ReloadTagsIntervalSec": 60,
-    "RetentionDays": 30
+    "ReloadTagsIntervalSec": 1800
+  },
+  "Settings": {
+    "Username": "admin",
+    "PasswordHash": "pbkdf2$100000$RTb9Sp8ke7W+TaFivYgr4A==$+NIxHh4x/0LZqDsC0eqdU5pDRxCBdeNCb9GTgGg/4dw="
   }
 }

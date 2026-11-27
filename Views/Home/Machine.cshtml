@@ -1,7 +1,7 @@
 @{
-    var machineNo = ViewData["MachineNo"];
-    ViewData["Title"] = $"Sơn gang cầu #{machineNo:00}";
-    ViewData["Heading"] = $"SƠN GANG CẦU #{machineNo:00}";
+    var machineName = ViewData["MachineName"] as string ?? string.Empty;
+    ViewData["Title"] = machineName;
+    ViewData["Heading"] = machineName.ToUpperInvariant();
     ViewData["BodyClass"] = "mach";
     ViewData["Css"] = "machine";
 }
