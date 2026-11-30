@@ -1,19 +1,25 @@
 using System.Diagnostics;
 using MetalCoreHMIOverview.Models;
+using MetalCoreHMIOverview.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MetalCoreHMIOverview.Controllers
 {
     public class HomeController : Controller
     {
+        private readonly IMachineCatalog _machines;
+
+        public HomeController(IMachineCatalog machines) => _machines = machines;
+
         public IActionResult Index() => View();
 
         public IActionResult Viscosity() => View();
 
         public IActionResult Machine(int id = 1)
         {
-            if (id < 1 || id > MachineConfig.Count) return NotFound();
+            if (!_machines.Contains(id)) return NotFound();
             ViewData["MachineNo"] = id;
+            ViewData["MachineName"] = _machines.NameOf(id);
             return View();
         }
 

@@ -6,17 +6,17 @@
     var METRIC = { status: 0, pressure: 1, actual: 2, standard: 3 };
     var FIT_PADDING = 12;
     var STALE_AFTER_MS = 15000;
-    var RECONNECT_DELAY_MS = 5000;
+    var RECONNECT_DELAY_MS = 3000;
+    var HUB_URL = '/hubs/hmi-realtime';
     var pageType = null;
     var applyPage = null;
     var fitTarget = null;
     var currentMachineNo = 1;
-    var eventSource = null;
-    var latestTags = null;
-    var latestPayload = null;
+    var connection = null;
+    var connectionBusy = false;
+    var latestTags = {};
     var lastMessageAt = 0;
     var serverVersion = null;
-    var reconnectTimer = null;
     var showingNoData = false;
     var kepwareConnected = true;
     var streamConnected = true;
@@ -94,23 +94,26 @@
                 setLeadingText(find(card, '.t-std-n'), formatCompact(temperature.standard));
                 setText(find(card, '.t-std-n small'), temperature.unit || '°C');
             }
+            setText(find(card, '.t-tol .t-info-val span'), temperature && isNumber(temperature.tolerance) ? '±' + formatCompact(temperature.tolerance) : NO_VALUE);
+            var diff = showingNoData ? null : !status.on ? 0 : hasValue(temperature) && isNumber(temperature.standard) ? Math.round(temperature.value) - temperature.standard : null;
+            setStateClass(find(card, '.t-diff'), 't-info-item t-diff', 't-' + (diff === null ? 'na' : state));
+            setText(find(card, '.t-diff .t-arrow'), diff > 0 ? '▲' : diff < 0 ? '▼' : '');
+            setText(find(card, '.t-diff .t-info-val span'), diff === null ? NO_VALUE : formatCompact(Math.abs(diff)));
             setStateClass(find(card, '.t-act'), 't-act', 't-' + state);
             setText(find(card, '.t-act-val b'), formatReading(temperature, status.on, 0));
             var pill = find(card, '.t-pill');
             setStateClass(pill, 't-pill', 't-' + state);
             setTrailingText(pill, isStopped(status) ? STOP_TEXT : resultLabel(state));
-            var icon = find(pill, 'use');
-            if (icon) icon.setAttribute('href', state === 'ng' ? '#i-cross' : '#i-check');
+            setIcon(pill, state === 'ng' ? 'fa-circle-xmark' : 'fa-circle-check');
             card.classList.toggle('is-ng', state === 'ng');
         });
     }
 
-    function setIcon(el, href) {
-        var svg = find(el, 'svg');
-        if (!svg) return;
-        svg.style.display = href ? '' : 'none';
-        var use = find(svg, 'use');
-        if (use && href) use.setAttribute('href', href);
+    function setIcon(el, name) {
+        var icon = find(el, '.ico');
+        if (!icon) return;
+        icon.style.display = name ? '' : 'none';
+        if (name) icon.className = 'ico fa-solid ' + name;
     }
 
     function applyViscosity(tags) {
@@ -127,7 +130,7 @@
             var statusCell = find(row, '.v-st');
             setStateClass(statusCell, 'v-cell v-st', started ? 'is-on' : status.text === STOP_TEXT ? 'is-off' : 'is-off is-na');
             setTrailingText(statusCell, status.text);
-            setIcon(statusCell, started ? '#i-play' : '#i-stop');
+            setIcon(statusCell, started ? 'fa-circle-play' : 'fa-circle-stop');
             setText(find(row, '.v-pressure b'), formatReading(pressure, status.on, 0));
             setText(find(row, '.v-std b'), hasStandard ? formatFixed(standard.value, 1, true) : NO_VALUE);
             setText(find(row, '.v-tol b'), actual && isNumber(actual.tolerance) ? '±' + formatFixed(actual.tolerance, 1, true) : NO_VALUE);
@@ -135,18 +138,19 @@
             setText(find(row, '.v-act b'), formatReading(actual, status.on, 1, true));
             var diff = showingNoData ? null : !status.on ? 0 : hasValue(actual) && hasStandard ? roundHalfUp(actual.value - standard.value, 1) : null;
             setStateClass(find(row, '.v-diff'), 'v-cell v-diff', state === 'ng' ? 'is-ng' : '');
-            setText(find(row, '.v-diff b'), diff === null ? NO_VALUE : (diff > 0 ? '+' : '') + formatFixed(diff, 1, true));
+            setText(find(row, '.v-diff .v-arrow'), diff > 0 ? '▲' : diff < 0 ? '▼' : '');
+            setText(find(row, '.v-diff b'), diff === null ? NO_VALUE : formatFixed(Math.abs(diff), 1, true));
             var result = find(row, '.v-rs');
             setStateClass(result, 'v-cell v-rs', 'is-' + state);
             setTrailingText(result, resultLabel(state));
-            setIcon(result, state === 'ng' ? '#i-alert' : '#i-check');
+            setIcon(result, state === 'ng' ? 'fa-circle-exclamation' : 'fa-circle-check');
         });
     }
 
     function applyMachine(tags) {
         var cards = [
-            { cls: 'c1', actual: tagKey(currentMachineNo, 'Stage1', METRIC.actual), standard: tagKey(currentMachineNo, 'Stage1', METRIC.standard), decimals: 0 },
-            { cls: 'c2', actual: tagKey(currentMachineNo, 'Stage2', METRIC.actual), standard: tagKey(currentMachineNo, 'Stage2', METRIC.standard), decimals: 0 },
+            { cls: 'c1', actual: tagKey(currentMachineNo, 'Stage1', METRIC.actual), standard: tagKey(currentMachineNo, 'Stage1', METRIC.standard), decimals: 1 },
+            { cls: 'c2', actual: tagKey(currentMachineNo, 'Stage2', METRIC.actual), standard: tagKey(currentMachineNo, 'Stage2', METRIC.standard), decimals: 1 },
             { cls: 'c3', actual: tagKey(currentMachineNo, 'Temperature', METRIC.actual), standard: null, decimals: 0 }
         ];
         var status = machineStatusOf(tags[tagKey(currentMachineNo, 'Machine', METRIC.status)]);
@@ -164,17 +168,17 @@
             } else if (actual && isNumber(actual.standard)) {
                 standardValue = actual.standard;
             }
-            setLeadingText(find(card, '.m-std-val b'), standardValue !== null ? formatFixed(standardValue, config.decimals) : NO_VALUE);
+            setLeadingText(find(card, '.m-std-val b'), standardValue !== null ? formatFixed(standardValue, config.decimals, config.decimals > 0) : NO_VALUE);
             setStateClass(find(card, '.m-actual'), 'm-actual', 'is-' + state);
-            setText(find(card, '.m-value b'), stopped ? STOP_TEXT : formatReading(actual, machineOn, config.decimals));
+            setText(find(card, '.m-value b'), stopped ? STOP_TEXT : formatReading(actual, machineOn, config.decimals, config.decimals > 0));
             var tolerance = find(card, '.m-tol');
             setStateClass(tolerance, 'm-tol', 'is-' + state);
             if (actual && isNumber(actual.tolerance)) setText(find(tolerance, 'b'), '±' + formatCompact(actual.tolerance));
             var result = find(card, '.m-result');
             setStateClass(result, 'm-result', 'is-' + state);
             setText(find(result, 'span'), stopped ? STOP_TEXT : resultLabel(state));
-            var resultIcon = find(result, 'use');
-            if (resultIcon) resultIcon.setAttribute('href', state === 'ng' ? '#i-ring-cross' : '#i-ring-check');
+            var resultIcon = find(result, '.m-result-ico');
+            if (resultIcon) resultIcon.className = 'm-result-ico fa-regular ' + (state === 'ng' ? 'fa-circle-xmark' : 'fa-circle-check');
         });
     }
 
@@ -232,13 +236,7 @@
         }
     }
 
-    function onStatusMessage(event) {
-        var status;
-        try {
-            status = JSON.parse(event.data);
-        } catch (e) {
-            return;
-        }
+    function onStatusMessage(status) {
         lastMessageAt = Date.now();
         if (status.version) {
             if (serverVersion && serverVersion !== status.version) {
@@ -248,80 +246,86 @@
             serverVersion = status.version;
         }
         var wasOnline = isOnline();
+        streamConnected = true;
         kepwareConnected = !!status.connected;
         renderConnection();
         if (wasOnline !== isOnline()) renderPage();
     }
 
-    function onTagsMessage(event) {
+    function onTagsMessage(list) {
         lastMessageAt = Date.now();
-        if (!streamConnected) onStreamOpen();
-        if (event.data === latestPayload) return;
-        var tags = {};
-        try {
-            JSON.parse(event.data).forEach(function (tag) { tags[tagKey(tag.machineNo, tag.section, tag.metric)] = tag; });
-        } catch (e) {
-            return;
-        }
-        latestTags = tags;
-        latestPayload = event.data;
+        streamConnected = true;
+        list.forEach(function (tag) { latestTags[tagKey(tag.machineNo, tag.section, tag.metric)] = tag; });
+        renderConnection();
         renderPage();
     }
 
-    function onStreamOpen() {
-        var wasOnline = isOnline();
-        streamConnected = true;
-        renderConnection();
-        if (wasOnline !== isOnline()) renderPage();
-    }
-
-    function onStreamError() {
+    function onDisconnected() {
+        if (document.hidden) return;
         streamConnected = false;
         renderConnection();
         showNoData();
-        if (eventSource && eventSource.readyState === 2) scheduleReconnect();
     }
 
-    function openStream() {
-        if (eventSource) eventSource.close();
-        lastMessageAt = Date.now();
-        eventSource = new EventSource('/api/tags/stream');
-        eventSource.onopen = onStreamOpen;
-        eventSource.onmessage = onTagsMessage;
-        eventSource.addEventListener('status', onStatusMessage);
-        eventSource.onerror = onStreamError;
+    function joinScreen() {
+        if (!connection || connection.state !== signalR.HubConnectionState.Connected) return;
+        var screen = pageType === 'mach' ? 'mach-' + currentMachineNo : pageType;
+        connection.invoke('JoinScreen', screen).catch(onDisconnected);
     }
 
-    function scheduleReconnect() {
-        if (reconnectTimer) return;
-        reconnectTimer = setTimeout(function () {
-            reconnectTimer = null;
-            openStream();
-        }, RECONNECT_DELAY_MS);
+    function createConnection() {
+        var hub = new signalR.HubConnectionBuilder()
+            .withUrl(HUB_URL)
+            .withAutomaticReconnect([0, 1000, 3000, 5000])
+            .configureLogging(signalR.LogLevel.None)
+            .build();
+        hub.on('status', onStatusMessage);
+        hub.on('tags', onTagsMessage);
+        hub.onreconnecting(onDisconnected);
+        hub.onreconnected(joinScreen);
+        hub.onclose(onDisconnected);
+        return hub;
     }
 
-    function checkStreamAlive() {
-        if (!eventSource || reconnectTimer || Date.now() - lastMessageAt < STALE_AFTER_MS) return;
-        streamConnected = false;
-        renderConnection();
-        showNoData();
-        openStream();
+    function runExclusive(action) {
+        connectionBusy = true;
+        action().catch(onDisconnected).then(function () { connectionBusy = false; });
+    }
+
+    function syncConnection() {
+        if (!connection || connectionBusy) return;
+        var state = connection.state;
+        var states = signalR.HubConnectionState;
+        if (document.hidden) {
+            if (state === states.Connected) runExclusive(function () { return connection.stop(); });
+            return;
+        }
+        if (state === states.Disconnected) {
+            lastMessageAt = Date.now();
+            runExclusive(function () { return connection.start().then(joinScreen); });
+        } else if (state === states.Connected && Date.now() - lastMessageAt > STALE_AFTER_MS) {
+            onDisconnected();
+            runExclusive(function () { return connection.stop(); });
+        }
     }
 
     function restart() {
         var classes = document.body.classList;
         pageType = classes.contains('ovw') ? 'ovw' : classes.contains('visc') ? 'visc' : classes.contains('mach') ? 'mach' : null;
-        if (!pageType || !window.EventSource) return;
+        if (!pageType || !window.signalR) return;
         applyPage = { ovw: applyOverview, visc: applyViscosity, mach: applyMachine }[pageType];
         fitTarget = { ovw: ['.t-act-val', '.t-act'], visc: ['.v-tr .v-val', '.v-tr .v-cell'], mach: ['.m-value', '.m-actual'] }[pageType];
         currentMachineNo = +(document.body.dataset.machine || 1);
-        if (eventSource) {
+        if (connection) {
             renderPage();
+            joinScreen();
             return;
         }
         showNoData();
-        openStream();
-        setInterval(checkStreamAlive, RECONNECT_DELAY_MS);
+        connection = createConnection();
+        syncConnection();
+        setInterval(syncConnection, RECONNECT_DELAY_MS);
+        document.addEventListener('visibilitychange', syncConnection);
     }
 
     window.hmiRealtime = { restart: restart };

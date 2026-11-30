@@ -11,11 +11,11 @@
     {
         <section class="v-panel @stage.Key" data-section="@stage.Section">
             <header class="v-panel-head">
-                <svg class="ico v-palette"><use href="#i-palette" /></svg>
+                <i class="ico v-palette fa-solid fa-palette" aria-hidden="true"></i>
                 <h2>@stage.Title - <b>@stage.Product</b></h2>
-                <span class="v-badge">@MachineConfig.Count Machines</span>
+                <span class="v-badge">@Machines.Current.Count Machines</span>
             </header>
-            <div class="v-table">
+            <div class="v-table" style="--rows:@Machines.Current.Count">
                 <div class="v-thead">
                     <span>No.</span>
                     <span>Status</span>
@@ -26,17 +26,18 @@
                     <span>Diff.<small>(s)</small></span>
                     <span>Kết quả</span>
                 </div>
-                @for (var machineNo = 1; machineNo <= MachineConfig.Count; machineNo++)
+                @foreach (var machine in Machines.Current)
                 {
+                    var machineNo = machine.MachineNo;
                     <div class="v-tr" data-machine="@machineNo">
                         <span class="v-cell v-no">@machineNo.ToString("00")</span>
-                        <span class="v-cell v-st is-off"><svg class="ico"><use href="#i-stop" /></svg>OFFLINE</span>
+                        <span class="v-cell v-st is-off"><i class="ico fa-solid fa-circle-stop" aria-hidden="true"></i>OFFLINE</span>
                         <span class="v-cell v-pressure"><span class="v-val"><b>--</b><small>PPM</small></span></span>
                         <span class="v-cell v-std"><span class="v-val"><b>--</b></span></span>
                         <span class="v-cell v-tol"><span class="v-val"><b>--</b></span></span>
                         <span class="v-cell v-act is-na"><span class="v-val"><b>--</b></span></span>
-                        <span class="v-cell v-diff"><span class="v-val"><b>--</b></span></span>
-                        <span class="v-cell v-rs is-na"><svg class="ico"><use href="#i-check" /></svg>--</span>
+                        <span class="v-cell v-diff"><span class="v-val"><i class="v-arrow"></i><b>--</b></span></span>
+                        <span class="v-cell v-rs is-na"><i class="ico fa-solid fa-circle-check" aria-hidden="true"></i>--</span>
                     </div>
                 }
             </div>

@@ -18,6 +18,8 @@ namespace MetalCoreHMIOverview.Models.Entities
 
         public int MachineNo { get; set; }
 
+        public int ConnectionId { get; set; } = 1;
+
         public string Section { get; set; } = string.Empty;
 
         public TagMetric Metric { get; set; }

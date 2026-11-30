@@ -4,7 +4,6 @@ using System.Text;
 using MetalCoreHMIOverview.Models.Dtos;
 using MetalCoreHMIOverview.Models.Entities;
 using MetalCoreHMIOverview.Models.Options;
-using Microsoft.Extensions.Options;
 using Opc.Ua;
 using Opc.Ua.Client;
 using ISession = Opc.Ua.Client.ISession;
@@ -16,13 +15,19 @@ namespace MetalCoreHMIOverview.Services
     {
         private const int ReconnectDelaySeconds = 5;
         private const int OperationTimeoutMs = 15000;
+        private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(5);
+        private static readonly TimeSpan PublishingStoppedLimit = TimeSpan.FromSeconds(30);
+        private static readonly SemaphoreSlim ApplicationConfigLock = new(1, 1);
+        private static ApplicationConfiguration? SharedApplicationConfig;
+        private readonly OpcUaConnectionSettings _connection;
         private readonly OpcUaOptions _options;
         private readonly ILogger<OpcUaClient> _logger;
         private readonly SemaphoreSlim _connectLock = new(1, 1);
         private readonly ConcurrentDictionary<int, OpcSample> _latestSampleByTag = new();
+        private static readonly TimeSpan BadLogInterval = TimeSpan.FromMinutes(10);
         private readonly ConcurrentDictionary<int, byte> _badQualityLogged = new();
+        private readonly ConcurrentDictionary<int, DateTime> _lastBadLogUtc = new();
         private readonly ConcurrentDictionary<int, (double Value, DateTime AtUtc)> _lastGoodByTag = new();
-        private ApplicationConfiguration? _applicationConfig;
         private ISession? _session;
         private Subscription? _subscription;
         private ISession? _subscribedSession;
@@ -32,12 +37,20 @@ namespace MetalCoreHMIOverview.Services
         private const int KeepAliveFailuresBeforeFault = 4;
         private volatile bool _sessionFaulted;
         private int _keepAliveFailures;
+        private DateTime? _publishingStoppedSinceUtc;
 
-        public OpcUaClient(IOptions<OpcUaOptions> options, ILogger<OpcUaClient> logger)
+        public OpcUaClient(OpcUaConnectionSettings connection, OpcUaOptions options, ILogger<OpcUaClient> logger)
         {
-            _options = options.Value;
+            _connection = connection;
+            _options = options;
             _logger = logger;
         }
+
+        public int ConnectionId => _connection.ConnectionId;
+
+        public string Name => _connection.Name;
+
+        public string EndpointUrl => _connection.EndpointUrl;
 
         public bool IsConnected => _session?.Connected == true && !_sessionFaulted;
 
@@ -60,6 +73,7 @@ namespace MetalCoreHMIOverview.Services
                         await CreateSubscriptionAsync(session, tags, tagsKey, ct);
                     _subscribedTags = tags;
                 }
+                ThrowIfPublishingStopped(now);
                 LastError = null;
                 return tags
                     .Select(t => HoldRecentValue(_latestSampleByTag.TryGetValue(t.Id, out var sample) ? sample : new OpcSample(t.Id, null, false, now), now))
@@ -76,35 +90,23 @@ namespace MetalCoreHMIOverview.Services
             }
         }
 
-        public async Task<IReadOnlyList<OpcNodeDto>> BrowseAsync(string? nodeId, CancellationToken ct)
-        {
-            var session = await EnsureConnectedAsync(ct);
-            var startNode = string.IsNullOrWhiteSpace(nodeId) ? ObjectIds.ObjectsFolder : NodeId.Parse(nodeId);
-            var request = new BrowseDescriptionCollection
-            {
-                new BrowseDescription
-                {
-                    NodeId = startNode,
-                    BrowseDirection = BrowseDirection.Forward,
-                    ReferenceTypeId = ReferenceTypeIds.HierarchicalReferences,
-                    IncludeSubtypes = true,
-                    NodeClassMask = (uint)(NodeClass.Object | NodeClass.Variable),
-                    ResultMask = (uint)BrowseResultMask.All
-                }
-            };
-            var response = await session.BrowseAsync(null, null, 0, request, ct);
-            var references = response.Results.Count > 0 ? response.Results[0].References : new ReferenceDescriptionCollection();
-            return references.Select(r => new OpcNodeDto(
-                ExpandedNodeId.ToNodeId(r.NodeId, session.NamespaceUris).ToString(),
-                r.DisplayName.Text,
-                r.NodeClass.ToString(),
-                r.NodeClass == NodeClass.Object)).ToList();
-        }
-
         public async ValueTask DisposeAsync()
         {
             await DisconnectAsync();
             _connectLock.Dispose();
+        }
+
+        private void ThrowIfPublishingStopped(DateTime now)
+        {
+            if (_subscription is not { PublishingStopped: true })
+            {
+                _publishingStoppedSinceUtc = null;
+                return;
+            }
+            _publishingStoppedSinceUtc ??= now;
+            if (now - _publishingStoppedSinceUtc < PublishingStoppedLimit) return;
+            _publishingStoppedSinceUtc = null;
+            throw new InvalidOperationException("Kepware ngừng gửi dữ liệu, kết nối lại");
         }
 
         private OpcSample HoldRecentValue(OpcSample sample, DateTime now)
@@ -163,14 +165,27 @@ namespace MetalCoreHMIOverview.Services
             _logger.LogInformation("Đã đăng ký {Count} tag với Kepware", tags.Count);
         }
 
+        private bool CanLogBadQuality(int tagId)
+        {
+            var now = DateTime.UtcNow;
+            if (_lastBadLogUtc.TryGetValue(tagId, out var last) && now - last < BadLogInterval) return false;
+            _lastBadLogUtc[tagId] = now;
+            return true;
+        }
+
         private void OnValueChanged(MonitoredItem item, MonitoredItemNotificationEventArgs e)
         {
             if (!int.TryParse(item.DisplayName, out var tagId)) return;
             foreach (var value in item.DequeueValues())
             {
                 var isGood = StatusCode.IsGood(value.StatusCode);
-                if (!isGood && _badQualityLogged.TryAdd(tagId, 0))
+                if (!isGood && !_badQualityLogged.ContainsKey(tagId) && CanLogBadQuality(tagId))
+                {
+                    _badQualityLogged.TryAdd(tagId, 0);
                     _logger.LogWarning("Tag {TagId} {NodeId} có chất lượng xấu: {Status}", tagId, item.StartNodeId, value.StatusCode);
+                }
+                if (isGood && _badQualityLogged.TryRemove(tagId, out _))
+                    _logger.LogInformation("Tag {TagId} {NodeId} đã phục hồi chất lượng tốt", tagId, item.StartNodeId);
                 var number = ToDouble(value.Value);
                 if (number.HasValue) _lastGoodByTag[tagId] = (number.Value, DateTime.UtcNow);
                 _latestSampleByTag[tagId] = new OpcSample(tagId, number, isGood, DateTime.UtcNow, value.StatusCode.ToString());
@@ -186,7 +201,7 @@ namespace MetalCoreHMIOverview.Services
             _subscribedTags = null;
             _subscribedTagsKey = string.Empty;
             if (subscription == null) return;
-            try { if (session != null && session.Connected) await session.RemoveSubscriptionAsync(subscription); } catch { }
+            try { if (session != null && session.Connected) await session.RemoveSubscriptionAsync(subscription).WaitAsync(CloseTimeout); } catch { }
             try { subscription.Dispose(); } catch { }
         }
 
@@ -198,25 +213,39 @@ namespace MetalCoreHMIOverview.Services
             {
                 if (_session is { Connected: true }) return _session;
                 await DisconnectAsync();
-                _applicationConfig ??= await CreateApplicationConfigurationAsync();
-                _logger.LogInformation("Kết nối OPC UA: {Url}", _options.EndpointUrl);
-                var endpointDescription = CoreClientUtils.SelectEndpoint(_applicationConfig, _options.EndpointUrl, useSecurity: false);
-                var endpoint = new ConfiguredEndpoint(null, endpointDescription, EndpointConfiguration.Create(_applicationConfig));
-                IUserIdentity identity = string.IsNullOrWhiteSpace(_options.Username)
+                var applicationConfig = await GetApplicationConfigurationAsync();
+                _logger.LogInformation("Kết nối OPC UA {Name}: {Url}", _connection.Name, _connection.EndpointUrl);
+                var endpointDescription = CoreClientUtils.SelectEndpoint(applicationConfig, _connection.EndpointUrl, useSecurity: false);
+                var endpoint = new ConfiguredEndpoint(null, endpointDescription, EndpointConfiguration.Create(applicationConfig));
+                IUserIdentity identity = string.IsNullOrWhiteSpace(_connection.Username)
                     ? new UserIdentity(new AnonymousIdentityToken())
-                    : new UserIdentity(_options.Username, Encoding.UTF8.GetBytes(_options.Password ?? string.Empty));
+                    : new UserIdentity(_connection.Username, Encoding.UTF8.GetBytes(_connection.Password ?? string.Empty));
                 _session = await Session.Create(
-                    _applicationConfig, endpoint, false, _options.ApplicationName,
+                    applicationConfig, endpoint, false, _options.ApplicationName,
                     (uint)_options.SessionTimeoutMs, identity, null, ct);
                 _sessionFaulted = false;
                 _keepAliveFailures = 0;
                 _session.KeepAlive += OnKeepAlive;
-                _logger.LogInformation("Đã kết nối OPC UA ({Url})", _options.EndpointUrl);
+                _logger.LogInformation("Đã kết nối OPC UA {Name} ({Url})", _connection.Name, _connection.EndpointUrl);
                 return _session;
             }
             finally
             {
                 _connectLock.Release();
+            }
+        }
+
+        private async Task<ApplicationConfiguration> GetApplicationConfigurationAsync()
+        {
+            if (SharedApplicationConfig != null) return SharedApplicationConfig;
+            await ApplicationConfigLock.WaitAsync();
+            try
+            {
+                return SharedApplicationConfig ??= await CreateApplicationConfigurationAsync();
+            }
+            finally
+            {
+                ApplicationConfigLock.Release();
             }
         }
 
@@ -260,7 +289,7 @@ namespace MetalCoreHMIOverview.Services
             _sessionFaulted = false;
             if (session == null) return;
             session.KeepAlive -= OnKeepAlive;
-            try { await session.CloseAsync(); } catch { }
+            try { await session.CloseAsync().WaitAsync(CloseTimeout); } catch { }
             session.Dispose();
         }
 

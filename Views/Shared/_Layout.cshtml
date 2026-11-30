@@ -4,29 +4,22 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"]</title>
+    <link rel="stylesheet" href="~/lib/fontawesome/css/fontawesome.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/lib/fontawesome/css/solid.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/lib/fontawesome/css/regular.min.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/hmi.css" asp-append-version="true" />
-    @foreach (var css in new[] { "overview", "viscosity", "machine" })
+    @foreach (var css in new[] { "overview", "viscosity", "machine", "settings" })
     {
         <link rel="stylesheet" data-page-css="@css" href="~/css/@(css).css" asp-append-version="true" media="@(ViewData["Css"] as string == css ? "all" : "not all")" />
     }
 </head>
 <body class="@ViewData["BodyClass"]" data-machine="@ViewData["MachineNo"]">
-    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-        <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M7 12.5l3.5 3.5L17 9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-        <symbol id="i-cross" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M8 8l8 8M16 8l-8 8" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></symbol>
-        <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M10 7.5v9l7-4.5z" fill="#fff"/></symbol>
-        <symbol id="i-stop" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><rect x="8" y="8" width="8" height="8" rx="1.5" fill="#fff"/></symbol>
-        <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M12 6.5v7M12 16.6v.1" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></symbol>
-        <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 2C6.5 2 2 6.3 2 11.6c0 4.6 3.8 8.4 8.4 8.4h1.3c1 0 1.6-.9 1.3-1.8-.3-.8 0-1.7.7-2.2.7-.5 1.6-.4 2.1.2.6.7 1.5 1.1 2.4 1 1.9-.2 3.4-1.8 3.5-3.7C22 8 17.7 2 12 2zm-4.5 9.2a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm3-4a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm5 .5a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm2.6 4.2a1.5 1.5 0 110-3 1.5 1.5 0 010 3z" fill="currentColor"/></symbol>
-        <symbol id="i-ring-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7.2 12.4l3.3 3.3L16.8 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-        <symbol id="i-ring-cross" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.4 8.4l7.2 7.2M15.6 8.4l-7.2 7.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
-        <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 2.5h6M10 2.5v6.2L4.6 18.6A2 2 0 0 0 6.4 21.5h11.2a2 2 0 0 0 1.8-2.9L14 8.7V2.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.6 14.5h8.8l2.1 4.3a1 1 0 0 1-.9 1.4H6.4a1 1 0 0 1-.9-1.4z" fill="currentColor"/><circle cx="12.6" cy="11.4" r=".9" fill="currentColor"/><circle cx="11" cy="8.6" r=".6" fill="currentColor"/></symbol>
-        <symbol id="i-thermo" viewBox="0 0 24 24"><path d="M12 2.5a2.6 2.6 0 0 0-2.6 2.6v8.6a4.6 4.6 0 1 0 5.2 0V5.1A2.6 2.6 0 0 0 12 2.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="17.4" r="2.3" fill="currentColor"/><path d="M12 8v8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
-    </svg>
     <div class="hmi">
         <header class="hmi-header">
             <div class="brand">
-                <img class="brand-logo" src="~/images/drb-vietnam-logo.original.png" alt="DRB Vietnam" />
+                <a class="brand-link" href="/" title="Trang chủ" aria-label="Trang chủ">
+                    <img class="brand-logo" src="~/images/drb-vietnam-logo.original.png" alt="DRB Vietnam" />
+                </a>
             </div>
             <h1 class="hmi-title">@ViewData["Heading"]</h1>
             <div class="header-right">
@@ -34,7 +27,7 @@
             </div>
         </header>
         <div class="conn-alert" id="conn-alert" role="alert" aria-live="assertive" hidden>
-            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3L2 21h20L12 3z"/><path d="M12 10v5M12 18.2v.1"/></svg>
+            <i class="ico fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
             <b class="conn-alert-title">Mất kết nối với máy chủ Kepware</b>
             <span class="conn-alert-detail"></span>
         </div>
@@ -44,6 +37,8 @@
     <template id="tpl-visc"><partial name="_ViscosityGrid" /></template>
     <template id="tpl-mach"><partial name="_MachineGrid" /></template>
     <script src="~/js/hmi.js" asp-append-version="true"></script>
+    <script src="~/lib/signalr/signalr.min.js" asp-append-version="true"></script>
     <script src="~/js/realtime.js" asp-append-version="true"></script>
+    <script src="~/js/settings.js" asp-append-version="true"></script>
 </body>
 </html>

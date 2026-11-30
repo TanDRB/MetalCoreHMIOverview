@@ -1,24 +1,17 @@
 using MetalCoreHMIOverview.Models.Dtos;
 using MetalCoreHMIOverview.Models.Entities;
-using MetalCoreHMIOverview.Models.Options;
-using MetalCoreHMIOverview.Repositories;
-using Microsoft.Extensions.Options;
 
 namespace MetalCoreHMIOverview.Services
 {
     public class TagService : ITagService
     {
         private readonly ITagCache _cache;
-        private readonly IOpcUaClient _opcClient;
-        private readonly ITagReadingRepository _readings;
-        private readonly OpcUaOptions _options;
+        private readonly IOpcUaClientPool _clientPool;
 
-        public TagService(ITagCache cache, IOpcUaClient opcClient, ITagReadingRepository readings, IOptions<OpcUaOptions> options)
+        public TagService(ITagCache cache, IOpcUaClientPool clientPool)
         {
             _cache = cache;
-            _opcClient = opcClient;
-            _readings = readings;
-            _options = options.Value;
+            _clientPool = clientPool;
         }
 
         public IReadOnlyList<TagValueDto> GetLatest(int? machineNo = null, string? section = null)
@@ -36,25 +29,18 @@ namespace MetalCoreHMIOverview.Services
             return values.ToList();
         }
 
-        public async Task<IReadOnlyList<TagReadingDto>> GetHistoryAsync(int tagId, DateTime? fromUtc, DateTime? toUtc, int take, CancellationToken ct = default)
+        public OpcStatusDto GetStatus()
         {
-            var to = toUtc ?? DateTime.UtcNow;
-            var from = fromUtc ?? to.AddHours(-1);
-            take = Math.Clamp(take, 1, 5000);
-            var readings = await _readings.GetHistoryAsync(tagId, from, to, take, ct);
-            return readings.Select(r => new TagReadingDto { TimestampUtc = r.TimestampUtc, Value = r.Value, IsGood = r.IsGood }).ToList();
+            var clients = _clientPool.Clients;
+            return new OpcStatusDto
+            {
+                IsConnected = clients.Count > 0 && clients.All(c => c.IsConnected),
+                Endpoint = string.Join(", ", clients.Select(c => c.EndpointUrl)),
+                LastReadUtc = _cache.LastReadUtc,
+                LastError = clients.Select(c => c.LastError).FirstOrDefault(e => e != null),
+                TagCount = _cache.TagCount,
+                Connections = clients.Select(c => new OpcConnectionStatusDto(c.ConnectionId, c.Name, c.IsConnected, c.LastError)).ToList()
+            };
         }
-
-        public Task<IReadOnlyList<OpcNodeDto>> BrowseAsync(string? nodeId, CancellationToken ct = default) =>
-            _opcClient.BrowseAsync(nodeId, ct);
-
-        public OpcStatusDto GetStatus() => new()
-        {
-            IsConnected = _opcClient.IsConnected,
-            Endpoint = _options.EndpointUrl,
-            LastReadUtc = _cache.LastReadUtc,
-            LastError = _opcClient.LastError,
-            TagCount = _cache.TagCount
-        };
     }
 }

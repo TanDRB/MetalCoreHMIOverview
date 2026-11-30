@@ -1,6 +1,10 @@
-<main class="t-grid">
-    @for (var machineNo = 1; machineNo <= MachineConfig.Count; machineNo++)
+@{
+    var machineCount = Machines.Current.Count;
+}
+<main class="t-grid" style="--cols:@GridLayout.Columns(machineCount);--rows:@GridLayout.Rows(machineCount);--rows-md:@Math.Ceiling(machineCount / 2.0)">
+    @foreach (var machine in Machines.Current)
     {
+        var machineNo = machine.MachineNo;
         <section class="t-card" data-machine="@machineNo">
             <div class="t-head">
                 <span class="t-no">@machineNo.ToString("00")</span>
@@ -19,10 +23,20 @@
                     <span class="t-act-val"><b>--</b><small>°C</small></span>
                 </div>
             </div>
+            <div class="t-info">
+                <div class="t-info-item t-tol">
+                    <span class="t-info-label">DUNG SAI</span>
+                    <b class="t-info-val"><span>--</span><small>°C</small></b>
+                </div>
+                <div class="t-info-item t-diff t-na">
+                    <span class="t-info-label">CHÊNH LỆCH</span>
+                    <b class="t-info-val"><i class="t-arrow"></i><span>--</span><small>°C</small></b>
+                </div>
+            </div>
             <div class="t-result">
                 <span class="t-label">TRẠNG THÁI</span>
                 <span class="t-pill t-na">
-                    <svg class="ico"><use href="#i-check" /></svg>--
+                    <i class="ico fa-solid fa-circle-check" aria-hidden="true"></i>--
                 </span>
             </div>
         </section>

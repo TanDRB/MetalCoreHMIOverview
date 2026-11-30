@@ -1,6 +1,6 @@
 # MetalCoreHMIOverview
 
-Màn hình HMI (ASP.NET Core 8) hiển thị dữ liệu 8 máy CTL Metalcore theo thời gian thực từ Kepware (OPC UA) và lưu lịch sử vào SQL Server.
+Màn hình HMI (ASP.NET Core 8) hiển thị dữ liệu 8 máy CTL Metalcore theo thời gian thực từ Kepware (OPC UA). SQL Server chỉ lưu cấu hình máy, tag và giá trị tiêu chuẩn.
 
 ## Trang
 
@@ -28,11 +28,11 @@ Màn hình HMI (ASP.NET Core 8) hiển thị dữ liệu 8 máy CTL Metalcore th
 
 5. `dotnet run`
 
-Lần chạy đầu app tự tạo database `MetaCoreHMI` và danh sách tag. Nếu không kết nối được SQL Server, app vẫn chạy bằng danh sách tag mặc định nhưng không lưu lịch sử.
+Lần chạy đầu app tự tạo database `MetaCoreHMI` và danh sách tag. Nếu không kết nối được SQL Server, app vẫn chạy bằng danh sách tag mặc định.
 
 ## Cấu hình
 
-- `opcua.json`: kết nối Kepware, chu kỳ đọc, chu kỳ cập nhật giao diện, lưu lịch sử.
+- `opcua.json`: kết nối Kepware, chu kỳ đọc, chu kỳ cập nhật giao diện.
 - `appsettings.json`: log và chuỗi kết nối SQL mặc định.
 - `appsettings.Local.json`: cấu hình riêng của từng máy, ghi đè các file trên.
 - Biến môi trường và tham số dòng lệnh có độ ưu tiên cao nhất.

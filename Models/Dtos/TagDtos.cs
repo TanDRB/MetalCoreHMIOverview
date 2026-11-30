@@ -22,19 +22,13 @@ namespace MetalCoreHMIOverview.Models.Dtos
                 : null;
     }
 
-    public class TagReadingDto
-    {
-        public DateTime TimestampUtc { get; set; }
-        public double? Value { get; set; }
-        public bool IsGood { get; set; }
-    }
-
     public record OpcSample(int TagId, double? Value, bool IsGood, DateTime TimestampUtc, string? Quality = null);
 
-    public record OpcNodeDto(string NodeId, string DisplayName, string NodeClass, bool HasChildren);
+    public record OpcConnectionStatusDto(int Id, string Name, bool IsConnected, string? LastError);
 
     public class OpcStatusDto
     {
+        public List<OpcConnectionStatusDto> Connections { get; set; } = new();
         public bool IsConnected { get; set; }
         public string Endpoint { get; set; } = string.Empty;
         public DateTime? LastReadUtc { get; set; }

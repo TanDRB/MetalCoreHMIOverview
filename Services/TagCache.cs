@@ -71,8 +71,13 @@ namespace MetalCoreHMIOverview.Services
                 if (Version != lastVersion) return Version;
                 waiter = _changeSignal.Task;
             }
-            await Task.WhenAny(waiter, Task.Delay(timeout, ct));
-            ct.ThrowIfCancellationRequested();
+            try
+            {
+                await waiter.WaitAsync(timeout, ct);
+            }
+            catch (TimeoutException)
+            {
+            }
             return Version;
         }
 
