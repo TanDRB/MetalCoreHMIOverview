@@ -5,10 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace MetalCoreHMIOverview.Data.Migrations
 {
-    /// <inheritdoc />
     public partial class InitialCreate : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
@@ -31,7 +29,6 @@ namespace MetalCoreHMIOverview.Data.Migrations
                 {
                     table.PrimaryKey("PK_TagDefinitions", x => x.Id);
                 });
-
             migrationBuilder.CreateTable(
                 name: "TagReadings",
                 columns: table => new
@@ -53,30 +50,25 @@ namespace MetalCoreHMIOverview.Data.Migrations
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Cascade);
                 });
-
             migrationBuilder.CreateIndex(
                 name: "IX_TagDefinitions_MachineNo_Section_Metric",
                 table: "TagDefinitions",
                 columns: new[] { "MachineNo", "Section", "Metric" });
-
             migrationBuilder.CreateIndex(
                 name: "IX_TagDefinitions_Name",
                 table: "TagDefinitions",
                 column: "Name",
                 unique: true);
-
             migrationBuilder.CreateIndex(
                 name: "IX_TagReadings_TagDefinitionId_TimestampUtc",
                 table: "TagReadings",
                 columns: new[] { "TagDefinitionId", "TimestampUtc" });
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropTable(
                 name: "TagReadings");
-
             migrationBuilder.DropTable(
                 name: "TagDefinitions");
         }

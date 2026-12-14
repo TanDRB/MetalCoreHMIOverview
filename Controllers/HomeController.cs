@@ -1,44 +1,30 @@
 using System.Diagnostics;
 using MetalCoreHMIOverview.Models;
+using MetalCoreHMIOverview.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MetalCoreHMIOverview.Controllers
 {
     public class HomeController : Controller
     {
-        private readonly ILogger<HomeController> _logger;
+        private readonly IMachineCatalog _machines;
 
-        public HomeController(ILogger<HomeController> logger)
-        {
-            _logger = logger;
-        }
+        public HomeController(IMachineCatalog machines) => _machines = machines;
 
-        public IActionResult Index()
-        {
-            return View();
-        }
+        public IActionResult Index() => View();
 
-        public IActionResult Viscosity()
-        {
-            return View();
-        }
+        public IActionResult Viscosity() => View();
 
         public IActionResult Machine(int id = 1)
         {
-            if (id < 1 || id > 8) return NotFound();
-            ViewData["No"] = id;
-            return View();
-        }
-
-        public IActionResult Privacy()
-        {
+            if (!_machines.Contains(id)) return NotFound();
+            ViewData["MachineNo"] = id;
+            ViewData["MachineName"] = _machines.NameOf(id);
             return View();
         }
 
         [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
-        public IActionResult Error()
-        {
-            return View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
-        }
+        public IActionResult Error() =>
+            View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
     }
 }

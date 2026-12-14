@@ -4,10 +4,8 @@
 
 namespace MetalCoreHMIOverview.Data.Migrations
 {
-    /// <inheritdoc />
     public partial class AddTagScale : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<double>(
@@ -18,7 +16,6 @@ namespace MetalCoreHMIOverview.Data.Migrations
                 defaultValue: 1.0);
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropColumn(

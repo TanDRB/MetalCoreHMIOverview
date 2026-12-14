@@ -4,24 +4,12 @@
     --box-bg: #f1f4fa;
 }
 
-.ovw .hmi {
-    gap: 10px;
-}
-
-.ovw .hmi-title {
-    font-size: clamp(18px, 2.4vw, 42px);
-}
-
-.ovw .brand-logo {
-    height: clamp(22px, 2.1vw, 44px);
-}
-
 .t-grid {
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    grid-template-rows: repeat(2, 1fr);
+    grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+    grid-template-rows: repeat(var(--rows, 2), minmax(0, 1fr));
     gap: 12px;
 }
 
@@ -29,7 +17,7 @@
     container-type: size;
     min-height: 0;
     display: grid;
-    grid-template-rows: auto 1fr auto;
+    grid-template-rows: auto 1fr auto auto;
     gap: clamp(6px, 1.2vh, 14px);
     padding: clamp(8px, 1.4vh, 16px) clamp(8px, 1vw, 16px);
     background: var(--card);
@@ -190,8 +178,7 @@
 }
 
 .t-pill .ico {
-    width: 1.15em;
-    height: 1.15em;
+    font-size: 1.1em;
     flex: none;
 }
 
@@ -216,7 +203,7 @@
 @media (max-width: 1100px) {
     .t-grid {
         grid-template-columns: repeat(2, 1fr);
-        grid-template-rows: repeat(4, 1fr);
+        grid-template-rows: repeat(var(--rows-md, 4), 1fr);
     }
 }
 
@@ -255,9 +242,6 @@
 
 .t-std-val {
     font-size: min(7.2cqw, 9.4cqh);
-}
-
-.t-std-val {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -265,28 +249,10 @@
     white-space: nowrap;
 }
 
-.t-std-n {
-    font-size: min(13cqw, 18cqh);
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-}
-
-.t-std-tol {
-    font-size: min(7cqw, 9.4cqh);
-    font-weight: 800;
-}
-
 .t-std .t-label,
 .t-act .t-label {
     font-size: min(4.8cqw, 6cqh);
-}
-
-.t-std-n {
-    font-size: min(14.5cqw, 20cqh);
-}
-
-.t-std-tol {
-    font-size: min(7.8cqw, 10cqh);
+    flex: none;
 }
 
 .t-act-val b {
@@ -318,43 +284,14 @@
 }
 
 .t-std-n {
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
     font-size: min(12.5cqw, 17cqh);
     white-space: nowrap;
 }
 
-.t-std-tol {
-    font-size: min(9cqw, 12cqh);
-}
-
 .t-std-n {
     font-size: min(15cqw, 20cqh);
-}
-
-.t-std-n small {
-    font-size: .5em;
-    font-weight: 800;
-    margin-left: .12em;
-}
-
-.t-std,
-.t-act {
-    justify-content: flex-start;
-    gap: 0;
-    padding-top: 3cqh;
-}
-
-.t-std .t-label,
-.t-act .t-label {
-    flex: none;
-}
-
-.t-std-val,
-.t-act-val {
-    flex: none;
-    margin-block: auto;
-}
-
-.t-std-n {
     position: relative;
     display: inline-block;
     text-align: center;
@@ -370,15 +307,111 @@
     font-weight: 800;
 }
 
-.t-std-tol {
-    margin-top: .08em;
+.t-std,
+.t-act {
+    justify-content: flex-start;
+    gap: 0;
+    padding-top: 3cqh;
+    min-width: 0;
+}
+
+.t-std-val,
+.t-act-val {
+    flex: none;
+    margin-block: auto;
 }
 
 .t-body {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 
-.t-std,
-.t-act {
+.t-pill.t-na .ico {
+    display: none;
+}
+
+.t-card {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.t-head {
     min-width: 0;
+}
+
+.t-name {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.t-name b {
+    font-size: max(12px, min(5.2cqw, 6.6cqh));
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.t-start {
+    flex: none;
+    padding: .3em .6em;
+    font-size: max(10px, min(3.9cqw, 5cqh));
+}
+
+.t-info {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding: 1.2cqh 1.5cqw;
+    border-radius: 12px;
+    background: var(--box-bg);
+}
+
+.t-info-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .15em;
+    min-width: 0;
+}
+
+.t-info-item + .t-info-item {
+    border-left: 1px solid #cdd6ea;
+}
+
+.t-info-label {
+    color: var(--muted);
+    font-size: min(4.6cqw, 5.6cqh);
+    font-weight: 700;
+    letter-spacing: .3px;
+}
+
+.t-info-val {
+    color: var(--navy);
+    font-size: min(8.6cqw, 10.5cqh);
+    font-weight: 800;
+    line-height: 1.05;
+    white-space: nowrap;
+}
+
+.t-info-val small {
+    margin-left: .2em;
+    color: var(--muted);
+    font-size: .6em;
+    font-weight: 700;
+}
+
+.t-arrow {
+    margin-right: .25em;
+    font-size: .55em;
+    font-style: normal;
+    vertical-align: middle;
+}
+
+.t-diff.t-ok .t-info-val {
+    color: var(--green);
+}
+
+.t-diff.t-ng .t-info-val {
+    color: var(--ng);
+}
+
+.t-diff.t-na .t-info-val {
+    color: #8b94a7;
 }

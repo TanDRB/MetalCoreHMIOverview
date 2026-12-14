@@ -1,38 +1,48 @@
 @{
-    // Thêm giao diện mới bằng cách thêm một dòng vào danh sách; Id là số máy (chỉ dùng cho trang Machine)
-    var pages = new List<(string Action, int? Id, string Title, string Short)>
+    var screens = new List<(string Action, int? MachineNo, string Title, string ShortTitle)>
     {
         ("Index",     null, "Metalcore HMI Overview", "MetalCore  Overview"),
         ("Viscosity", null, "Viscosity Controller Overview", "Viscosity"),
     };
-    for (var i = 1; i <= 8; i++)
+    foreach (var machine in Machines.Current)
     {
-        pages.Add(("Machine", i, $"Sơn gang cầu #{i:00}", $"MetalCore #{i:00}"));
+        screens.Add(("Machine", machine.MachineNo, machine.Name, $"MetalCore #{machine.MachineNo:00}"));
     }
-
-    var current = ViewContext.RouteData.Values["action"]?.ToString() ?? "Index";
-    var currentId = int.TryParse(ViewContext.RouteData.Values["id"]?.ToString(), out var cid) ? cid : 1;
-    bool IsActive((string Action, int? Id, string Title, string Short) p) =>
-        p.Action.Equals(current, StringComparison.OrdinalIgnoreCase) && (p.Id == null || p.Id == currentId);
-    var currentTitle = pages.Where(IsActive).Select(p => p.Short).FirstOrDefault() ?? "Chọn giao diện";
+    var isSettings = string.Equals(ViewContext.RouteData.Values["controller"]?.ToString(), "Settings", StringComparison.OrdinalIgnoreCase);
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "Index";
+    var currentMachineNo = int.TryParse(ViewContext.RouteData.Values["id"]?.ToString(), out var routeMachineNo) ? routeMachineNo : 1;
+    bool IsActive((string Action, int? MachineNo, string Title, string ShortTitle) screen) =>
+        !isSettings && screen.Action.Equals(currentAction, StringComparison.OrdinalIgnoreCase) && (screen.MachineNo == null || screen.MachineNo == currentMachineNo);
+    var currentShortTitle = isSettings ? "Cài đặt" : screens.Where(IsActive).Select(s => s.ShortTitle).FirstOrDefault() ?? "Chọn giao diện";
 }
 <button type="button" class="fs-btn" id="fs-btn" title="Toàn màn hình" aria-label="Toàn màn hình">
-    <svg class="ico fs-enter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
-    <svg class="ico fs-exit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+    <i class="ico fs-enter fa-solid fa-expand" aria-hidden="true"></i>
+    <i class="ico fs-exit fa-solid fa-compress" aria-hidden="true"></i>
 </button>
 <div class="screen-menu" id="screen-menu">
     <button type="button" class="screen-menu-btn" aria-haspopup="listbox" aria-expanded="false">
-        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-        <span class="screen-menu-cur">@currentTitle</span>
-        <svg class="ico caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        <i class="ico fa-solid fa-table-cells-large" aria-hidden="true"></i>
+        <span class="screen-menu-cur">@currentShortTitle</span>
+        <i class="ico caret fa-solid fa-chevron-down" aria-hidden="true"></i>
     </button>
     <ul class="screen-menu-list" role="listbox">
-        @foreach (var p in pages)
+        @foreach (var screen in screens)
         {
-            var active = IsActive(p);
+            var active = IsActive(screen);
+            var isIndex = screen.Action == "Index";
+            var isViscosity = screen.Action == "Viscosity";
+            var docTitle = isIndex ? "Metalcore HMI Overview" : isViscosity ? "Metalcore Viscosity Controller Overview" : screen.Title;
             <li role="option" aria-selected="@(active ? "true" : "false")">
-                <a asp-controller="Home" asp-action="@p.Action" asp-route-id="@p.Id" class="@(active ? "active" : "")">@p.Title</a>
+                <a asp-controller="Home" asp-action="@screen.Action" asp-route-id="@screen.MachineNo" class="@(active ? "active" : "")"
+                   data-body="@(isIndex ? "ovw" : isViscosity ? "visc" : "mach")" data-css="@(isIndex ? "overview" : isViscosity ? "viscosity" : "machine")"
+                   data-doc-title="@docTitle" data-heading="@docTitle.ToUpperInvariant()" data-short-title="@screen.ShortTitle" data-machine="@screen.MachineNo">@screen.Title</a>
             </li>
         }
+        <li role="option" class="screen-menu-sep" aria-selected="@(isSettings ? "true" : "false")">
+            <a class="hmi-cfg-link@(isSettings ? " active" : "")" href="/Settings">
+                <i class="ico fa-solid fa-gear" aria-hidden="true"></i>
+                Cài đặt
+            </a>
+        </li>
     </ul>
 </div>

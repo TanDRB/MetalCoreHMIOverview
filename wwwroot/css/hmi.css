@@ -27,16 +27,25 @@ body {
 }
 
 .hmi {
+    --hmi-pad-x: 10px;
+    --hmi-pad-bottom: 18px;
     min-height: 100vh;
     display: flex;
     flex-direction: column;
-    padding: 10px 10px 18px;
+    padding: 0 0 var(--hmi-pad-bottom);
     gap: 14px;
 }
 
+.hmi > :not(.hmi-header) {
+    margin-inline: var(--hmi-pad-x);
+}
+
 .ico {
-    width: 1.1em;
-    height: 1.1em;
+    display: inline-block;
+    width: 1.25em;
+    font-size: 1.1em;
+    line-height: 1;
+    text-align: center;
     flex: none;
 }
 
@@ -46,20 +55,10 @@ body {
     grid-template-columns: 1fr auto 1fr;
     align-items: center;
     padding: 12px 28px;
-    border-radius: 16px;
-    color: #fff;
+    color: var(--text);
     z-index: 20;
-    background: linear-gradient(90deg, #b50e23 0%, #d0122a 45%, #e0253a 70%, #c8102a 100%);
-    box-shadow: 0 8px 20px rgba(176, 14, 35, 0.28);
-}
-
-.hmi-header::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: linear-gradient(115deg, transparent 22%, rgba(255,255,255,0.14) 22% 60%, transparent 60%);
-    pointer-events: none;
+    background: linear-gradient(180deg, #ffffff 0%, #f1f4fa 100%);
+    box-shadow: 0 6px 18px rgba(20, 33, 61, .12);
 }
 
 .hmi-header > * {
@@ -72,19 +71,24 @@ body {
     align-items: center;
 }
 
+.brand-link {
+    display: block;
+    -webkit-tap-highlight-color: transparent;
+}
+
 .brand-logo {
     display: block;
-    height: clamp(22px, 2.1vw, 44px);
+    height: clamp(16px, 1.5vw, 30px);
     width: auto;
 }
 
 .hmi-title {
     margin: 0;
-    font-size: clamp(22px, 2.8vw, 46px);
+    font-size: clamp(14px, 1.6vw, 30px);
     font-weight: 800;
+    line-height: 1.1;
     letter-spacing: .5px;
     white-space: nowrap;
-    text-shadow: 0 2px 6px rgba(0,0,0,.2);
 }
 
 .cell {
@@ -161,12 +165,12 @@ body {
 
 @media (max-width: 640px) {
     .hmi {
-        padding: 8px;
+        --hmi-pad-x: 8px;
+        --hmi-pad-bottom: 8px;
         gap: 10px;
     }
 
     .hmi-header {
-        border-radius: 12px;
         padding: 10px 12px;
     }
 
@@ -214,7 +218,8 @@ body {
 
 @media (min-width: 1920px) {
     .hmi {
-        padding: 18px 22px 26px;
+        --hmi-pad-x: 22px;
+        --hmi-pad-bottom: 26px;
         gap: 20px;
     }
 }
@@ -232,10 +237,10 @@ body {
     align-items: center;
     gap: 10px;
     padding: 7px 12px;
-    border: 1px solid rgba(255,255,255,.55);
+    border: 1px solid #d5dbe8;
     border-radius: 10px;
-    background: rgba(255,255,255,.14);
-    color: #fff;
+    background: #ffffff;
+    color: var(--text);
     font: inherit;
     font-size: clamp(12px, 1.1vw, 18px);
     font-weight: 700;
@@ -244,12 +249,11 @@ body {
 }
 
 .screen-menu-btn:hover {
-    background: rgba(255,255,255,.24);
+    background: #eef2f9;
 }
 
 .screen-menu-btn .ico {
-    width: 1.3em;
-    height: 1.3em;
+    font-size: 1.2em;
 }
 
 .screen-menu-btn .caret {
@@ -273,6 +277,8 @@ body {
     box-shadow: 0 12px 28px rgba(20, 33, 61, .25);
     display: none;
     z-index: 50;
+    max-height: 70vh;
+    overflow-y: auto;
 }
 
 .screen-menu.open .screen-menu-list {
@@ -299,6 +305,22 @@ body {
     color: #fff;
 }
 
+.screen-menu-sep {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid #e3e8f1;
+}
+
+.screen-menu-list .hmi-cfg-link {
+    display: flex;
+    align-items: center;
+    gap: .6em;
+}
+
+.screen-menu-list .hmi-cfg-link .ico {
+    font-size: 1.1em;
+}
+
 @media (max-width: 900px) {
     .header-right {
         justify-self: center;
@@ -315,18 +337,14 @@ body {
     .hmi {
         height: 100vh;
         min-height: 0;
-        padding: 8px 10px;
+        --hmi-pad-x: 10px;
+        --hmi-pad-bottom: 8px;
         gap: 8px;
     }
 
     .hmi-header {
         padding: clamp(6px, 1.2vh, 14px) 24px;
     }
-}
-
-.screen-menu-list {
-    max-height: 70vh;
-    overflow-y: auto;
 }
 
 .header-right {
@@ -342,10 +360,10 @@ body {
     width: clamp(40px, 3.2vw, 56px);
     height: clamp(40px, 3.2vw, 56px);
     padding: 0;
-    border: 1px solid rgba(255,255,255,.55);
+    border: 1px solid #d5dbe8;
     border-radius: 10px;
-    background: rgba(255,255,255,.14);
-    color: #fff;
+    background: #ffffff;
+    color: var(--text);
     cursor: pointer;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
@@ -353,12 +371,11 @@ body {
 
 .fs-btn:hover,
 .fs-btn:active {
-    background: rgba(255,255,255,.28);
+    background: #eef2f9;
 }
 
 .fs-btn .ico {
-    width: 55%;
-    height: 55%;
+    font-size: clamp(20px, 1.6vw, 28px);
 }
 
 .fs-btn .fs-exit {
@@ -378,10 +395,308 @@ body {
 }
 
 .hmi-header,
-.hmi-header * {
+.hmi-header *:not(.fa-solid):not(.fa-regular) {
     font-family: var(--font);
 }
 
 .hmi-header .hmi-title {
     font-family: "Times New Roman", Times, "Liberation Serif", serif;
+}
+
+.hmi-error {
+    padding: 24px;
+    color: var(--text);
+}
+
+.conn-alert {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: none;
+    padding: clamp(6px, 1vh, 12px) 18px;
+    border: 2px solid var(--ng);
+    border-radius: 12px;
+    background: var(--ng-bg);
+    color: #8a0a1b;
+    font-family: var(--font);
+    font-size: clamp(14px, 1.25vw, 22px);
+}
+
+.conn-alert[hidden] {
+    display: none;
+}
+
+.conn-alert .ico {
+    font-size: 1.5em;
+    color: var(--ng);
+    animation: blink .9s ease-in-out infinite alternate;
+}
+
+.conn-alert-title {
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.conn-alert-detail {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: .85;
+}
+
+@keyframes ng-flash {
+    0%, 100% { background: var(--ng-bg); color: var(--ng); }
+    50% { background: var(--ng); color: #fff; }
+}
+
+.t-act.t-ng,
+.t-pill.t-ng,
+.m-actual.is-ng,
+.m-result.is-ng,
+.v-actual.is-ng,
+.v-box.v-ng {
+    animation: ng-flash 1.2s ease-in-out infinite;
+}
+
+.auth-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(15, 28, 58, .55);
+    backdrop-filter: blur(3px);
+}
+
+.auth-dialog {
+    --auth-blue: #2f7cf6;
+    --auth-blue-dark: #0b4fc4;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: min(100%, 540px);
+    padding: 0 26px 26px;
+    overflow: hidden;
+    border-radius: 24px;
+    background: #ffffff;
+    box-shadow: 0 24px 60px rgba(15, 28, 58, .4);
+    font-family: var(--font);
+}
+
+.auth-head {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 0 -26px 2px;
+    min-height: 132px;
+    padding: 26px 26px 30px;
+    overflow: hidden;
+    background:
+        radial-gradient(120% 90% at 100% 100%, #cfe0ff 0%, rgba(207, 224, 255, 0) 60%),
+        linear-gradient(135deg, #f6f9ff 0%, #e9f1ff 100%);
+}
+
+.auth-badge {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+    background: linear-gradient(145deg, #3f91ff 0%, var(--auth-blue-dark) 100%);
+    color: #ffffff;
+    box-shadow: 0 8px 18px rgba(31, 95, 224, .35);
+}
+
+.auth-badge .auth-ico {
+    font-size: 24px;
+}
+
+.auth-divider {
+    flex: none;
+    align-self: stretch;
+    width: 1px;
+    margin: 4px 0;
+    background: #9fb4d8;
+}
+
+.auth-titles {
+    position: relative;
+    z-index: 1;
+    min-width: 0;
+}
+
+.auth-titles h3 {
+    margin: 0;
+    color: #0f1c3a;
+    font-size: 28px;
+    font-weight: 800;
+    line-height: 1.1;
+}
+
+.auth-titles p {
+    margin: 4px 0 0;
+    color: #4b5a7a;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.auth-art {
+    position: absolute;
+    right: 20px;
+    top: 14px;
+    font-size: 76px;
+    color: #2f7cf6;
+    opacity: .55;
+    pointer-events: none;
+}
+
+.auth-field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.auth-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #0f1c3a;
+    font-size: 17px;
+    font-weight: 800;
+}
+
+.auth-label .auth-ico {
+    width: 20px;
+    font-size: 17px;
+    text-align: center;
+}
+
+.auth-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 14px;
+    border: 1.5px solid #d3dcee;
+    border-radius: 13px;
+    background: #ffffff;
+    color: #6b7690;
+    transition: border-color .15s, box-shadow .15s;
+}
+
+.auth-wrap:focus-within {
+    border-color: var(--auth-blue);
+    box-shadow: 0 0 0 4px rgba(47, 124, 246, .18);
+    background: #f7faff;
+}
+
+.auth-wrap .auth-ico {
+    flex: none;
+    width: 22px;
+    font-size: 18px;
+    text-align: center;
+}
+
+.auth-input {
+    flex: 1;
+    min-width: 0;
+    padding: 15px 0;
+    border: 0;
+    background: transparent;
+    color: #0f1c3a;
+    font: inherit;
+    font-size: 17px;
+    outline: none;
+}
+
+.auth-input::placeholder {
+    color: #8b94a7;
+}
+
+.auth-eye {
+    flex: none;
+    display: inline-flex;
+    padding: 4px;
+    border: 0;
+    background: transparent;
+    color: #4b5a7a;
+    cursor: pointer;
+}
+
+.auth-error {
+    min-height: 1.2em;
+    color: var(--ng);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.auth-actions {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 12px;
+}
+
+.auth-primary,
+.auth-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 54px;
+    border: 1.5px solid transparent;
+    border-radius: 14px;
+    font: inherit;
+    font-size: 18px;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.auth-primary {
+    background: linear-gradient(180deg, #3f91ff 0%, var(--auth-blue-dark) 100%);
+    color: #ffffff;
+    box-shadow: 0 8px 18px rgba(31, 95, 224, .35);
+}
+
+.auth-primary:hover {
+    filter: brightness(1.06);
+}
+
+.auth-primary:disabled {
+    opacity: .6;
+    cursor: default;
+}
+
+.auth-secondary {
+    border-color: #d3dcee;
+    background: #ffffff;
+    color: #0f1c3a;
+}
+
+.auth-secondary:hover {
+    background: #f3f6fc;
+}
+
+.auth-primary .auth-ico,
+.auth-secondary .auth-ico {
+    font-size: 20px;
+}
+
+@media (max-width: 600px) {
+    .auth-art {
+        display: none;
+    }
+
+    .auth-titles p {
+        white-space: normal;
+    }
+
+    .auth-titles h3 {
+        font-size: 24px;
+    }
 }

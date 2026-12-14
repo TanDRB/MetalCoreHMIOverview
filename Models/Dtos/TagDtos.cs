@@ -2,7 +2,7 @@ using MetalCoreHMIOverview.Models.Entities;
 
 namespace MetalCoreHMIOverview.Models.Dtos
 {
-    public class TagValueDto
+    public record TagValueDto
     {
         public int TagId { get; set; }
         public string Name { get; set; } = string.Empty;
@@ -14,28 +14,21 @@ namespace MetalCoreHMIOverview.Models.Dtos
         public double? Standard { get; set; }
         public double? Tolerance { get; set; }
         public bool IsGood { get; set; }
+        public string? Quality { get; set; }
         public DateTime TimestampUtc { get; set; }
-
-        /// <summary>OK / NG (chỉ có với Metric = Actual và có đủ chuẩn, dung sai).</summary>
         public string? Result =>
             Metric == TagMetric.Actual && Value.HasValue && Standard.HasValue && Tolerance.HasValue
                 ? (Math.Abs(Value.Value - Standard.Value) <= Tolerance.Value + 1e-9 ? "OK" : "NG")
                 : null;
     }
 
-    public class TagReadingDto
-    {
-        public DateTime TimestampUtc { get; set; }
-        public double? Value { get; set; }
-        public bool IsGood { get; set; }
-    }
+    public record OpcSample(int TagId, double? Value, bool IsGood, DateTime TimestampUtc, string? Quality = null);
 
-    public record OpcReadResult(int TagId, double? Value, bool IsGood, DateTime TimestampUtc);
-
-    public record OpcNodeDto(string NodeId, string DisplayName, string NodeClass, bool HasChildren);
+    public record OpcConnectionStatusDto(int Id, string Name, bool IsConnected, string? LastError);
 
     public class OpcStatusDto
     {
+        public List<OpcConnectionStatusDto> Connections { get; set; } = new();
         public bool IsConnected { get; set; }
         public string Endpoint { get; set; } = string.Empty;
         public DateTime? LastReadUtc { get; set; }

@@ -4,101 +4,93 @@ using MetalCoreHMIOverview.Models.Entities;
 
 namespace MetalCoreHMIOverview.Services
 {
-    /// <summary>Bộ nhớ đệm giá trị mới nhất của từng tag (giao diện đọc từ đây, không chờ SQL).</summary>
     public interface ITagCache
     {
-        void Update(IEnumerable<TagDefinition> tags, IEnumerable<OpcReadResult> results);
+        void Update(IEnumerable<TagDefinition> definitions, IEnumerable<OpcSample> samples);
         IReadOnlyList<TagValueDto> GetAll();
         DateTime? LastReadUtc { get; }
         int TagCount { get; }
-
-        /// <summary>Tăng mỗi khi có giá trị hoặc chất lượng của bất kỳ tag nào thay đổi.</summary>
         long Version { get; }
-
-        /// <summary>Chờ đến khi Version khác lastVersion (hoặc hết timeout) rồi trả về Version hiện tại.</summary>
         Task<long> WaitForChangeAsync(long lastVersion, TimeSpan timeout, CancellationToken ct);
     }
 
     public sealed class TagCache : ITagCache
     {
-        private readonly ConcurrentDictionary<int, TagValueDto> _values = new();
-        private readonly object _sync = new();
-        private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private long _lastTicks;
+        private readonly ConcurrentDictionary<int, TagValueDto> _latestByTag = new();
+        private readonly object _signalLock = new();
+        private TaskCompletionSource _changeSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private long _lastReadTicks;
         private long _version;
 
-        public DateTime? LastReadUtc => _lastTicks == 0 ? null : new DateTime(Interlocked.Read(ref _lastTicks), DateTimeKind.Utc);
-        public int TagCount => _values.Count;
+        public DateTime? LastReadUtc => _lastReadTicks == 0 ? null : new DateTime(Interlocked.Read(ref _lastReadTicks), DateTimeKind.Utc);
+
+        public int TagCount => _latestByTag.Count;
+
         public long Version => Interlocked.Read(ref _version);
 
-        public void Update(IEnumerable<TagDefinition> tags, IEnumerable<OpcReadResult> results)
+        public void Update(IEnumerable<TagDefinition> definitions, IEnumerable<OpcSample> samples)
         {
-            var map = tags.ToDictionary(t => t.Id);
+            var definitionById = definitions.ToDictionary(d => d.Id);
             var changed = false;
-
-            foreach (var raw in results)
+            foreach (var sample in samples)
             {
-                if (!map.TryGetValue(raw.TagId, out var t)) continue;
-
-                // Kepware trả Bad kèm giá trị rỗng: giữ lại giá trị đã biết gần nhất để vẫn hiển thị
-                var r = raw;
-                if (r.Value == null && _values.TryGetValue(r.TagId, out var prev) && prev.Value != null)
-                    r = new OpcReadResult(r.TagId, prev.Value, false, prev.TimestampUtc);
-
-                if (!_values.TryGetValue(r.TagId, out var old) || old.Value != r.Value || old.IsGood != r.IsGood
-                    || old.Standard != t.Standard || old.Tolerance != t.Tolerance)
+                if (!definitionById.TryGetValue(sample.TagId, out var definition)) continue;
+                if (!_latestByTag.TryGetValue(sample.TagId, out var current) || current.Value != sample.Value || current.IsGood != sample.IsGood || current.Quality != sample.Quality
+                    || current.Standard != definition.Standard || current.Tolerance != definition.Tolerance)
                     changed = true;
-
-                _values[r.TagId] = new TagValueDto
+                _latestByTag[sample.TagId] = new TagValueDto
                 {
-                    TagId = t.Id,
-                    Name = t.Name,
-                    MachineNo = t.MachineNo,
-                    Section = t.Section,
-                    Metric = t.Metric,
-                    Unit = t.Unit,
-                    Standard = t.Standard,
-                    Tolerance = t.Tolerance,
-                    Value = r.Value,
-                    IsGood = r.IsGood,
-                    TimestampUtc = r.TimestampUtc
+                    TagId = definition.Id,
+                    Name = definition.Name,
+                    MachineNo = definition.MachineNo,
+                    Section = definition.Section,
+                    Metric = definition.Metric,
+                    Unit = definition.Unit,
+                    Standard = definition.Standard,
+                    Tolerance = definition.Tolerance,
+                    Value = sample.Value,
+                    IsGood = sample.IsGood,
+                    Quality = sample.Quality,
+                    TimestampUtc = sample.TimestampUtc
                 };
-                Interlocked.Exchange(ref _lastTicks, Math.Max(Interlocked.Read(ref _lastTicks), raw.TimestampUtc.Ticks));
+                Interlocked.Exchange(ref _lastReadTicks, Math.Max(Interlocked.Read(ref _lastReadTicks), sample.TimestampUtc.Ticks));
             }
-
-            foreach (var id in _values.Keys.Where(id => !map.ContainsKey(id)))
-                if (_values.TryRemove(id, out _)) changed = true;
-
-            if (changed) Signal();
+            foreach (var id in _latestByTag.Keys.Where(id => !definitionById.ContainsKey(id)))
+                if (_latestByTag.TryRemove(id, out _)) changed = true;
+            if (changed) SignalChange();
         }
 
         public IReadOnlyList<TagValueDto> GetAll() =>
-            _values.Values.OrderBy(v => v.MachineNo).ThenBy(v => v.Name).ToList();
+            _latestByTag.Values.OrderBy(v => v.MachineNo).ThenBy(v => v.Name).ToList();
 
         public async Task<long> WaitForChangeAsync(long lastVersion, TimeSpan timeout, CancellationToken ct)
         {
             Task waiter;
-            lock (_sync)
+            lock (_signalLock)
             {
                 if (Version != lastVersion) return Version;
-                waiter = _changed.Task;
+                waiter = _changeSignal.Task;
             }
-
-            await Task.WhenAny(waiter, Task.Delay(timeout, ct));
-            ct.ThrowIfCancellationRequested();
+            try
+            {
+                await waiter.WaitAsync(timeout, ct);
+            }
+            catch (TimeoutException)
+            {
+            }
             return Version;
         }
 
-        private void Signal()
+        private void SignalChange()
         {
-            TaskCompletionSource old;
-            lock (_sync)
+            TaskCompletionSource previousSignal;
+            lock (_signalLock)
             {
                 Interlocked.Increment(ref _version);
-                old = _changed;
-                _changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                previousSignal = _changeSignal;
+                _changeSignal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             }
-            old.TrySetResult();
+            previousSignal.TrySetResult();
         }
     }
 }

@@ -1,204 +1,334 @@
-// Nhận dữ liệu realtime qua Server-Sent Events (/api/tags/stream) và cập nhật các trang Overview, Viscosity, Machine
 (function () {
     'use strict';
 
-    var cls = document.body.classList;
-    var page = cls.contains('ovw') ? 'ovw' : cls.contains('visc') ? 'visc' : cls.contains('mach') ? 'mach' : null;
-    if (!page || !window.EventSource) return;
-
-    // Metric: 0 Status, 1 Pressure, 2 Actual, 3 Standard
-    var NA = '--';
-
-    function num(v, d) {
-        if (v === null || v === undefined || isNaN(v)) return NA;
-        return Number(v).toFixed(d === undefined ? 1 : d).replace('.', ',');
+    var NO_VALUE = '--';
+    var STOP_TEXT = 'STOP';
+    var METRIC = { status: 0, pressure: 1, actual: 2, standard: 3 };
+    var FIT_PADDING = 12;
+    var STALE_AFTER_MS = 15000;
+    var RECONNECT_DELAY_MS = 3000;
+    var HUB_URL = '/hubs/hmi-realtime';
+    var pageType = null;
+    var applyPage = null;
+    var fitTarget = null;
+    var currentMachineNo = 1;
+    var connection = null;
+    var connectionBusy = false;
+    var latestTags = {};
+    var lastMessageAt = 0;
+    var serverVersion = null;
+    var showingNoData = false;
+    var kepwareConnected = true;
+    var streamConnected = true;
+    var alertBox = document.getElementById('conn-alert');
+    function isNumber(v) { return v !== null && v !== undefined && !isNaN(v); }
+    function roundHalfUp(v, decimals) {
+        var sign = v < 0 ? -1 : 1;
+        return sign * Number(Math.round(Number(Math.abs(v) + 'e' + decimals)) + 'e-' + decimals);
     }
-    function shortNum(v) {
-        if (v === null || v === undefined || isNaN(v)) return NA;
-        return (v % 1 === 0 ? String(v) : Number(v).toFixed(1)).replace('.', ',');
+    function formatFixed(v, decimals, keepTrailingZeros) {
+        if (!isNumber(v)) return NO_VALUE;
+        var rounded = roundHalfUp(Number(v), decimals);
+        var text = Number.isInteger(rounded) && !keepTrailingZeros ? String(rounded) : rounded.toFixed(decimals);
+        return text.replace('.', ',');
     }
-    function $(root, sel) { return root ? root.querySelector(sel) : null; }
+    function formatCompact(v) { return isNumber(v) ? (v % 1 === 0 ? String(v) : Number(v).toFixed(1)).replace('.', ',') : NO_VALUE; }
+    function find(root, selector) { return root ? root.querySelector(selector) : null; }
     function setText(el, text) { if (el) el.textContent = text; }
-    function setLastText(el, text) {
+    function setStateClass(el, base, extra) { if (el) el.className = (base + ' ' + extra).trim(); }
+    function setTrailingText(el, text) {
         if (!el) return;
-        var n = el.lastChild;
-        if (n && n.nodeType === 3) n.nodeValue = text; else el.appendChild(document.createTextNode(text));
+        var node = el.lastChild;
+        if (node && node.nodeType === 3) node.nodeValue = text; else el.appendChild(document.createTextNode(text));
     }
-    function setFirstText(el, text) {
+    function setLeadingText(el, text) {
         if (!el) return;
-        var n = el.firstChild;
-        if (n && n.nodeType === 3) n.nodeValue = text; else el.insertBefore(document.createTextNode(text), el.firstChild);
-    }
-    function setClass(el, base, state) { if (el) el.className = (base + ' ' + state).trim(); }
-
-    function key(m, section, metric) { return m + '|' + section + '|' + metric; }
-
-    function ok(d) { return d && d.value !== null && d.value !== undefined; }
-    function state(d) {
-        if (!ok(d) || !d.result) return 'na';
-        return d.result === 'NG' ? 'ng' : 'ok';
-    }
-    // Nhiệt độ hiển thị số nguyên: OK/NG tính theo đúng số đang hiển thị (đã làm tròn)
-    function tempState(d) {
-        if (!ok(d)) return 'na';
-        if (d.standard === null || d.standard === undefined || d.tolerance === null || d.tolerance === undefined) return state(d);
-        return Math.abs(Math.round(d.value) - d.standard) <= d.tolerance + 1e-9 ? 'ok' : 'ng';
-    }
-    function statusInfo(d) {
-        if (!ok(d)) return { text: 'OFFLINE', on: false };
-        return d.value >= 1 ? { text: 'START', on: true } : { text: 'STOP', on: false };
+        var node = el.firstChild;
+        if (node && node.nodeType === 3) node.nodeValue = text; else el.insertBefore(document.createTextNode(text), el.firstChild);
     }
 
-    // Metalcore HMI Overview
-    function applyOvw(map) {
+    function tagKey(machineNo, section, metric) { return machineNo + '|' + section + '|' + metric; }
+    function hasValue(tag) { return !!tag && isNumber(tag.value); }
+    function readingOf(tag, machineOn) {
+        if (showingNoData) return null;
+        if (!machineOn) return 0;
+        return hasValue(tag) ? tag.value : null;
+    }
+    function formatReading(tag, machineOn, decimals, keepTrailingZeros) {
+        var value = readingOf(tag, machineOn);
+        return value === null ? NO_VALUE : formatFixed(value, decimals, keepTrailingZeros);
+    }
+    function stageStatusOf(pressure, machineStatusTag) {
+        if (hasValue(pressure)) return pressure.value > 0 ? { text: 'START', on: true } : { text: STOP_TEXT, on: false };
+        var machine = machineStatusOf(machineStatusTag);
+        return machine.text === 'OFFLINE' ? { text: 'OFFLINE', on: true } : machine;
+    }
+    function resultLabel(state) { return state === 'na' ? NO_VALUE : state === 'ng' ? 'NG' : 'OK'; }
+    function isStopped(status) { return !showingNoData && status.text === STOP_TEXT; }
+    function resultStateOf(tag) {
+        if (!hasValue(tag) || !tag.result) return 'na';
+        return tag.result === 'NG' ? 'ng' : 'ok';
+    }
+
+    function temperatureStateOf(tag) {
+        if (!hasValue(tag)) return 'na';
+        if (!isNumber(tag.standard) || !isNumber(tag.tolerance)) return resultStateOf(tag);
+        return Math.abs(Math.round(tag.value) - tag.standard) <= tag.tolerance + 1e-9 ? 'ok' : 'ng';
+    }
+
+    function machineStatusOf(tag) {
+        if (!hasValue(tag)) return { text: 'OFFLINE', on: false };
+        return tag.value >= 1 ? { text: 'START', on: true } : { text: STOP_TEXT, on: false };
+    }
+
+    function applyOverview(tags) {
         document.querySelectorAll('.t-card').forEach(function (card) {
-            var m = +card.dataset.machine;
-            var t = map[key(m, 'Temperature', 2)];
-            var st = tempState(t);
-
-            var s = statusInfo(map[key(m, 'Machine', 0)]);
-            var start = $(card, '.t-start');
-            setClass(start, 't-start', s.on ? '' : 'is-off');
-            setLastText(start, s.text);
-
-            if (t && t.standard !== null && t.tolerance !== null) {
-                setFirstText($(card, '.t-std-n'), shortNum(t.standard));
-                setText($(card, '.t-std-n small'), t.unit || '°C');
-                setText($(card, '.t-std-tol'), '± ' + shortNum(t.tolerance));
+            var machineNo = +card.dataset.machine;
+            var temperature = tags[tagKey(machineNo, 'Temperature', METRIC.actual)];
+            var status = machineStatusOf(tags[tagKey(machineNo, 'Machine', METRIC.status)]);
+            var state = status.on ? temperatureStateOf(temperature) : 'na';
+            var start = find(card, '.t-start');
+            setStateClass(start, 't-start', status.on ? '' : 'is-off');
+            setTrailingText(start, status.text);
+            if (temperature && isNumber(temperature.standard)) {
+                setLeadingText(find(card, '.t-std-n'), formatCompact(temperature.standard));
+                setText(find(card, '.t-std-n small'), temperature.unit || '°C');
             }
-
-            setClass($(card, '.t-act'), 't-act', 't-' + st);
-            setText($(card, '.t-act-val b'), ok(t) ? num(t.value, 0) : NA);
-
-            var pill = $(card, '.t-pill');
-            setClass(pill, 't-pill', 't-' + st);
-            setLastText(pill, st === 'na' ? NA : (st === 'ng' ? 'NG' : 'OK'));
-            var use = pill && pill.querySelector('use');
-            if (use) use.setAttribute('href', st === 'ng' ? '#i-cross' : '#i-check');
-            card.classList.toggle('is-ng', st === 'ng');
+            setText(find(card, '.t-tol .t-info-val span'), temperature && isNumber(temperature.tolerance) ? '±' + formatCompact(temperature.tolerance) : NO_VALUE);
+            var diff = showingNoData ? null : !status.on ? 0 : hasValue(temperature) && isNumber(temperature.standard) ? Math.round(temperature.value) - temperature.standard : null;
+            setStateClass(find(card, '.t-diff'), 't-info-item t-diff', 't-' + (diff === null ? 'na' : state));
+            setText(find(card, '.t-diff .t-arrow'), diff > 0 ? '▲' : diff < 0 ? '▼' : '');
+            setText(find(card, '.t-diff .t-info-val span'), diff === null ? NO_VALUE : formatCompact(Math.abs(diff)));
+            setStateClass(find(card, '.t-act'), 't-act', 't-' + state);
+            setText(find(card, '.t-act-val b'), formatReading(temperature, status.on, 0));
+            var pill = find(card, '.t-pill');
+            setStateClass(pill, 't-pill', 't-' + state);
+            setTrailingText(pill, isStopped(status) ? STOP_TEXT : resultLabel(state));
+            setIcon(pill, state === 'ng' ? 'fa-circle-xmark' : 'fa-circle-check');
+            card.classList.toggle('is-ng', state === 'ng');
         });
     }
 
-    // Viscosity
-    function applyVisc(map) {
-        document.querySelectorAll('.v-row').forEach(function (row) {
-            var m = +row.dataset.machine;
-            var s = statusInfo(map[key(m, 'Machine', 0)]);
+    function setIcon(el, name) {
+        var icon = find(el, '.ico');
+        if (!icon) return;
+        icon.style.display = name ? '' : 'none';
+        if (name) icon.className = 'ico fa-solid ' + name;
+    }
 
-            row.querySelectorAll('.v-stage').forEach(function (stage) {
-                var sec = stage.classList.contains('s1') ? 'Stage1' : 'Stage2';
-                var act = map[key(m, sec, 2)];
-                var pre = map[key(m, sec, 1)];
-                var st = state(act);
-                function cell(label) { return $(stage, '.v-cell[data-label="' + label + '"]'); }
-
-                var statusBox = $(cell('STATUS'), '.v-box');
-                setClass(statusBox, 'v-box', s.on ? 'v-ok' : 'v-na');
-                setLastText(statusBox, s.text);
-
-                setText($(cell('PRESSURE'), 'b'), ok(pre) ? num(pre.value, 0) : NA);
-
-                var stdTag = map[key(m, sec, 3)];
-                var hasStd = ok(stdTag);
-                setText($(cell('TIÊU CHUẨN'), 'b'), hasStd ? num(stdTag.value, 1) : NA);
-                setText($(cell('TIÊU CHUẨN'), 'small'), hasStd && act ? '(±' + num(act.tolerance, 1) + ')' : '');
-
-                setClass($(cell('THỰC TẾ'), '.v-box'), 'v-box v-actual', 'is-' + (st === 'na' ? 'na' : st));
-                setText($(cell('THỰC TẾ'), 'b'), ok(act) ? num(act.value, 1) : NA);
-
-                var diff = ok(act) && hasStd ? Math.round((act.value - stdTag.value) * 10) / 10 : null;
-                setText($(cell('DIFF.'), 'b'), diff === null ? NA : (diff > 0 ? '+' : '') + num(diff, 1));
-
-                var res = $(cell('KẾT QUẢ'), '.v-box');
-                setClass(res, 'v-box', st === 'ok' ? 'v-ok' : st === 'ng' ? 'v-ng' : 'v-na');
-                setLastText(res, st === 'na' ? NA : st === 'ng' ? 'NG' : 'OK');
-            });
+    function applyViscosity(tags) {
+        document.querySelectorAll('.v-tr').forEach(function (row) {
+            var machineNo = +row.dataset.machine;
+            var section = row.closest('.v-panel').dataset.section;
+            var actual = tags[tagKey(machineNo, section, METRIC.actual)];
+            var pressure = tags[tagKey(machineNo, section, METRIC.pressure)];
+            var standard = tags[tagKey(machineNo, section, METRIC.standard)];
+            var status = stageStatusOf(pressure, tags[tagKey(machineNo, 'Machine', METRIC.status)]);
+            var state = status.on ? resultStateOf(actual) : 'na';
+            var hasStandard = hasValue(standard);
+            var started = status.text === 'START';
+            var statusCell = find(row, '.v-st');
+            setStateClass(statusCell, 'v-cell v-st', started ? 'is-on' : status.text === STOP_TEXT ? 'is-off' : 'is-off is-na');
+            setTrailingText(statusCell, status.text);
+            setIcon(statusCell, started ? 'fa-circle-play' : 'fa-circle-stop');
+            setText(find(row, '.v-pressure b'), formatReading(pressure, status.on, 0));
+            setText(find(row, '.v-std b'), hasStandard ? formatFixed(standard.value, 1, true) : NO_VALUE);
+            setText(find(row, '.v-tol b'), actual && isNumber(actual.tolerance) ? '±' + formatFixed(actual.tolerance, 1, true) : NO_VALUE);
+            setStateClass(find(row, '.v-act'), 'v-cell v-act', 'is-' + state);
+            setText(find(row, '.v-act b'), formatReading(actual, status.on, 1, true));
+            var diff = showingNoData ? null : !status.on ? 0 : hasValue(actual) && hasStandard ? roundHalfUp(actual.value - standard.value, 1) : null;
+            setStateClass(find(row, '.v-diff'), 'v-cell v-diff', state === 'ng' ? 'is-ng' : '');
+            setText(find(row, '.v-diff .v-arrow'), diff > 0 ? '▲' : diff < 0 ? '▼' : '');
+            setText(find(row, '.v-diff b'), diff === null ? NO_VALUE : formatFixed(Math.abs(diff), 1, true));
+            var result = find(row, '.v-rs');
+            setStateClass(result, 'v-cell v-rs', 'is-' + state);
+            setTrailingText(result, resultLabel(state));
+            setIcon(result, state === 'ng' ? 'fa-circle-exclamation' : 'fa-circle-check');
         });
     }
 
-    // Machine
-    var MACHINE = +(document.body.dataset.machine || 1);
-    function applyMach(map) {
-        var cards = {
-            c1: key(MACHINE, 'Stage1', 2),
-            c2: key(MACHINE, 'Stage2', 2),
-            c3: key(MACHINE, 'Temperature', 2)
-        };
-        Object.keys(cards).forEach(function (c) {
-            var card = $(document, '.m-card.' + c);
+    function applyMachine(tags) {
+        var cards = [
+            { cls: 'c1', actual: tagKey(currentMachineNo, 'Stage1', METRIC.actual), standard: tagKey(currentMachineNo, 'Stage1', METRIC.standard), decimals: 1 },
+            { cls: 'c2', actual: tagKey(currentMachineNo, 'Stage2', METRIC.actual), standard: tagKey(currentMachineNo, 'Stage2', METRIC.standard), decimals: 1 },
+            { cls: 'c3', actual: tagKey(currentMachineNo, 'Temperature', METRIC.actual), standard: null, decimals: 0 }
+        ];
+        var status = machineStatusOf(tags[tagKey(currentMachineNo, 'Machine', METRIC.status)]);
+        var machineOn = status.on;
+        var stopped = isStopped(status);
+        cards.forEach(function (config) {
+            var card = find(document, '.m-card.' + config.cls);
             if (!card) return;
-            var d = map[cards[c]];
-            var dec = c === 'c3' ? 0 : 1;
-            var st = c === 'c3' ? tempState(d) : state(d);
-
-            // Độ nhớt: chuẩn lấy từ tag VISCOSITY TC của PLC. Nhiệt độ: chuẩn cấu hình (70 ± 10).
-            var stdValue = null;
-            if (c === 'c3') {
-                if (d && d.standard !== null) stdValue = d.standard;
-            } else {
-                var stdTag = map[cards[c].replace(/\|2$/, '|3')];
-                if (ok(stdTag)) stdValue = stdTag.value;
+            var actual = tags[config.actual];
+            var isTemperature = config.standard === null;
+            var state = !machineOn ? 'na' : isTemperature ? temperatureStateOf(actual) : resultStateOf(actual);
+            var standardValue = null;
+            if (!isTemperature && hasValue(tags[config.standard]) && tags[config.standard].value > 0) {
+                standardValue = tags[config.standard].value;
+            } else if (actual && isNumber(actual.standard)) {
+                standardValue = actual.standard;
             }
-            if (stdValue !== null && d && d.tolerance !== null)
-                setFirstText($(card, '.m-std-val b'), num(stdValue, dec) + ' ± ' + num(d.tolerance, dec));
-            else
-                setFirstText($(card, '.m-std-val b'), NA);
-
-            setClass($(card, '.m-actual'), 'm-actual', 'is-' + st);
-            setText($(card, '.m-value b'), ok(d) ? num(d.value, dec) : NA);
-
-            var r = $(card, '.m-result');
-            setClass(r, 'm-result', 'is-' + st);
-            setText(r, st === 'na' ? NA : st === 'ng' ? 'NG' : 'OK');
+            setLeadingText(find(card, '.m-std-val b'), standardValue !== null ? formatFixed(standardValue, config.decimals, config.decimals > 0) : NO_VALUE);
+            setStateClass(find(card, '.m-actual'), 'm-actual', 'is-' + state);
+            setText(find(card, '.m-value b'), stopped ? STOP_TEXT : formatReading(actual, machineOn, config.decimals, config.decimals > 0));
+            var tolerance = find(card, '.m-tol');
+            setStateClass(tolerance, 'm-tol', 'is-' + state);
+            if (actual && isNumber(actual.tolerance)) setText(find(tolerance, 'b'), '±' + formatCompact(actual.tolerance));
+            var result = find(card, '.m-result');
+            setStateClass(result, 'm-result', 'is-' + state);
+            setText(find(result, 'span'), stopped ? STOP_TEXT : resultLabel(state));
+            var resultIcon = find(result, '.m-result-ico');
+            if (resultIcon) resultIcon.className = 'm-result-ico fa-regular ' + (state === 'ng' ? 'fa-circle-xmark' : 'fa-circle-check');
         });
     }
 
-    var apply = page === 'ovw' ? applyOvw : page === 'visc' ? applyVisc : applyMach;
-
-    // Số quá dài tự thu nhỏ để nằm gọn trong ô
-    var FIT = { ovw: ['.t-act-val', '.t-act'], visc: ['.v-val', '.v-box'], mach: ['.m-value', '.m-actual'] }[page];
-    // Ẩn đơn vị (s, PPM, °C) khi giá trị là "--"
-    function tidyUnits() {
-        document.querySelectorAll('b + small').forEach(function (u) {
-            var empty = u.previousElementSibling.textContent.trim().indexOf(NA) === 0;
-            u.style.visibility = empty ? 'hidden' : '';
+    function hideUnitsOfEmptyValues() {
+        document.querySelectorAll('b + small').forEach(function (unit) {
+            var text = unit.previousElementSibling.textContent.trim();
+            var stopped = text === STOP_TEXT;
+            unit.style.display = stopped ? 'none' : '';
+            unit.style.visibility = !stopped && text.indexOf(NO_VALUE) === 0 ? 'hidden' : '';
         });
-        document.querySelectorAll('b > small').forEach(function (u) {
-            u.style.visibility = u.parentElement.textContent.trim().indexOf(NA) === 0 ? 'hidden' : '';
+        document.querySelectorAll('b > small').forEach(function (unit) {
+            unit.style.visibility = unit.parentElement.textContent.trim().indexOf(NO_VALUE) === 0 ? 'hidden' : '';
         });
     }
 
-    function fitAll() {
-        tidyUnits();
-        document.querySelectorAll(FIT[0]).forEach(function (el) {
-            var box = el.closest(FIT[1]);
+    function fitValuesToCells() {
+        hideUnitsOfEmptyValues();
+        document.querySelectorAll(fitTarget[0]).forEach(function (el) {
+            var box = el.closest(fitTarget[1]);
             if (!box) return;
             el.style.transform = '';
-            var avail = box.clientWidth - 12;
-            var w = el.scrollWidth;
+            var available = box.clientWidth - FIT_PADDING;
+            var width = el.scrollWidth;
             el.style.transformOrigin = 'center';
-            el.style.transform = w > avail && avail > 0 ? 'scale(' + (avail / w).toFixed(3) + ')' : '';
+            el.style.transform = width > available && available > 0 ? 'scale(' + (available / width).toFixed(3) + ')' : '';
         });
     }
-    window.addEventListener('resize', fitAll);
 
-    function onData(list) {
-        var map = {};
-        list.forEach(function (d) { map[key(d.machineNo, d.section, d.metric)] = d; });
-        apply(map);
-        fitAll();
+    function showNoData() {
+        showingNoData = true;
+        applyPage({});
+        showingNoData = false;
+        hideUnitsOfEmptyValues();
     }
 
-    function showNoData() { apply({}); tidyUnits(); }
-    showNoData();
-
-    var es;
-    function connect() {
-        es = new EventSource('/api/tags/stream');
-        es.onmessage = function (e) {
-            try { onData(JSON.parse(e.data)); } catch (err) { /* bỏ qua gói lỗi */ }
-        };
-        es.onerror = function () { showNoData(); };
+    function isOnline() {
+        return streamConnected && kepwareConnected;
     }
-    connect();
+
+    function renderConnection() {
+        if (!alertBox) return;
+        alertBox.hidden = isOnline();
+        if (isOnline()) return;
+        setText(find(alertBox, '.conn-alert-title'), streamConnected ? 'Mất kết nối với máy chủ Kepware' : 'Mất kết nối với máy chủ HMI');
+        setText(find(alertBox, '.conn-alert-detail'), 'Đang thử kết nối lại...');
+    }
+
+    function renderPage() {
+        if (!pageType) return;
+        if (isOnline()) {
+            applyPage(latestTags || {});
+            fitValuesToCells();
+        } else {
+            showNoData();
+        }
+    }
+
+    function onStatusMessage(status) {
+        lastMessageAt = Date.now();
+        if (status.version) {
+            if (serverVersion && serverVersion !== status.version) {
+                window.location.reload();
+                return;
+            }
+            serverVersion = status.version;
+        }
+        var wasOnline = isOnline();
+        streamConnected = true;
+        kepwareConnected = !!status.connected;
+        renderConnection();
+        if (wasOnline !== isOnline()) renderPage();
+    }
+
+    function onTagsMessage(list) {
+        lastMessageAt = Date.now();
+        streamConnected = true;
+        list.forEach(function (tag) { latestTags[tagKey(tag.machineNo, tag.section, tag.metric)] = tag; });
+        renderConnection();
+        renderPage();
+    }
+
+    function onDisconnected() {
+        if (document.hidden) return;
+        streamConnected = false;
+        renderConnection();
+        showNoData();
+    }
+
+    function joinScreen() {
+        if (!connection || connection.state !== signalR.HubConnectionState.Connected) return;
+        var screen = pageType === 'mach' ? 'mach-' + currentMachineNo : pageType;
+        connection.invoke('JoinScreen', screen).catch(onDisconnected);
+    }
+
+    function createConnection() {
+        var hub = new signalR.HubConnectionBuilder()
+            .withUrl(HUB_URL)
+            .withAutomaticReconnect([0, 1000, 3000, 5000])
+            .configureLogging(signalR.LogLevel.None)
+            .build();
+        hub.on('status', onStatusMessage);
+        hub.on('tags', onTagsMessage);
+        hub.onreconnecting(onDisconnected);
+        hub.onreconnected(joinScreen);
+        hub.onclose(onDisconnected);
+        return hub;
+    }
+
+    function runExclusive(action) {
+        connectionBusy = true;
+        action().catch(onDisconnected).then(function () { connectionBusy = false; });
+    }
+
+    function syncConnection() {
+        if (!connection || connectionBusy) return;
+        var state = connection.state;
+        var states = signalR.HubConnectionState;
+        if (document.hidden) {
+            if (state === states.Connected) runExclusive(function () { return connection.stop(); });
+            return;
+        }
+        if (state === states.Disconnected) {
+            lastMessageAt = Date.now();
+            runExclusive(function () { return connection.start().then(joinScreen); });
+        } else if (state === states.Connected && Date.now() - lastMessageAt > STALE_AFTER_MS) {
+            onDisconnected();
+            runExclusive(function () { return connection.stop(); });
+        }
+    }
+
+    function restart() {
+        var classes = document.body.classList;
+        pageType = classes.contains('ovw') ? 'ovw' : classes.contains('visc') ? 'visc' : classes.contains('mach') ? 'mach' : null;
+        if (!pageType || !window.signalR) return;
+        applyPage = { ovw: applyOverview, visc: applyViscosity, mach: applyMachine }[pageType];
+        fitTarget = { ovw: ['.t-act-val', '.t-act'], visc: ['.v-tr .v-val', '.v-tr .v-cell'], mach: ['.m-value', '.m-actual'] }[pageType];
+        currentMachineNo = +(document.body.dataset.machine || 1);
+        if (connection) {
+            renderPage();
+            joinScreen();
+            return;
+        }
+        showNoData();
+        connection = createConnection();
+        syncConnection();
+        setInterval(syncConnection, RECONNECT_DELAY_MS);
+        document.addEventListener('visibilitychange', syncConnection);
+    }
+
+    window.hmiRealtime = { restart: restart };
+    window.addEventListener('resize', function () { if (pageType) fitValuesToCells(); });
+    restart();
 })();

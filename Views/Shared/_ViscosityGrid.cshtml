@@ -1,0 +1,46 @@
+@{
+    var stages = new[]
+    {
+        (Key: "s1", Section: "Stage1", Title: "PAINTING STAGE 1", Product: "205"),
+        (Key: "s2", Section: "Stage2", Title: "PAINTING STAGE 2", Product: "6108"),
+    };
+}
+
+<main class="v-board">
+    @foreach (var stage in stages)
+    {
+        <section class="v-panel @stage.Key" data-section="@stage.Section">
+            <header class="v-panel-head">
+                <i class="ico v-palette fa-solid fa-palette" aria-hidden="true"></i>
+                <h2>@stage.Title - <b>@stage.Product</b></h2>
+                <span class="v-badge">@Machines.Current.Count Machines</span>
+            </header>
+            <div class="v-table" style="--rows:@Machines.Current.Count">
+                <div class="v-thead">
+                    <span>No.</span>
+                    <span>Status</span>
+                    <span class="v-col-hidden">Pressure<small>(PPM)</small></span>
+                    <span>Tiêu chuẩn<small>(s)</small></span>
+                    <span>Dung sai<small>(s)</small></span>
+                    <span>Thực tế<small>(s)</small></span>
+                    <span>Diff.<small>(s)</small></span>
+                    <span>Kết quả</span>
+                </div>
+                @foreach (var machine in Machines.Current)
+                {
+                    var machineNo = machine.MachineNo;
+                    <div class="v-tr" data-machine="@machineNo">
+                        <span class="v-cell v-no">@machineNo.ToString("00")</span>
+                        <span class="v-cell v-st is-off"><i class="ico fa-solid fa-circle-stop" aria-hidden="true"></i>OFFLINE</span>
+                        <span class="v-cell v-pressure v-col-hidden"><span class="v-val"><b>--</b><small>PPM</small></span></span>
+                        <span class="v-cell v-std"><span class="v-val"><b>--</b></span></span>
+                        <span class="v-cell v-tol"><span class="v-val"><b>--</b></span></span>
+                        <span class="v-cell v-act is-na"><span class="v-val"><b>--</b></span></span>
+                        <span class="v-cell v-diff"><span class="v-val"><i class="v-arrow"></i><b>--</b></span></span>
+                        <span class="v-cell v-rs is-na"><i class="ico fa-solid fa-circle-check" aria-hidden="true"></i>--</span>
+                    </div>
+                }
+            </div>
+        </section>
+    }
+</main>
