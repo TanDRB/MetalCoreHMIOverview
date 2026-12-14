@@ -86,7 +86,7 @@
 .v-thead,
 .v-tr {
     display: grid;
-    grid-template-columns: .5fr 1.4fr 1.1fr .95fr .85fr .95fr .9fr 1.2fr;
+    grid-template-columns: .5fr 1.4fr .95fr .85fr .95fr .9fr 1.2fr;
     gap: 4px;
     min-height: 0;
 }
@@ -147,6 +147,10 @@
 .v-st.is-off {
     background: #e5e7eb;
     color: #6b7280;
+}
+
+.v-table .v-col-hidden {
+    display: none;
 }
 
 .v-val {
@@ -255,7 +259,7 @@
 @media (max-width: 520px) {
     .v-thead,
     .v-tr {
-        grid-template-columns: .55fr 1.35fr 1fr .9fr .8fr .9fr .85fr 1.1fr;
+        grid-template-columns: .55fr 1.35fr .9fr .8fr .9fr .85fr 1.1fr;
         gap: 2px;
     }
 
