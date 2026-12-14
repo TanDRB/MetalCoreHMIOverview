@@ -58,10 +58,11 @@
         var value = readingOf(tag, machineOn);
         return value === null ? NO_VALUE : formatFixed(value, decimals, keepTrailingZeros);
     }
-    function stageStatusOf(pressure, machineStatusTag) {
+    function stageStatusOf(pressure, machineStatusTag, actual) {
         if (hasValue(pressure)) return pressure.value > 0 ? { text: 'START', on: true } : { text: STOP_TEXT, on: false };
         var machine = machineStatusOf(machineStatusTag);
-        return machine.text === 'OFFLINE' ? { text: 'OFFLINE', on: true } : machine;
+        if (machine.text === 'OFFLINE') return { text: 'OFFLINE', on: true };
+        return machine.on && !hasValue(actual) ? { text: 'NO DATA', on: true } : machine;
     }
     function resultLabel(state) { return state === 'na' ? NO_VALUE : state === 'ng' ? 'NG' : 'OK'; }
     function isStopped(status) { return !showingNoData && status.text === STOP_TEXT; }
@@ -90,6 +91,7 @@
             var start = find(card, '.t-start');
             setStateClass(start, 't-start', status.on ? '' : 'is-off');
             setTrailingText(start, status.text);
+            setIcon(start, status.on ? 'fa-play' : 'fa-stop');
             if (temperature && isNumber(temperature.standard)) {
                 setLeadingText(find(card, '.t-std-n'), formatCompact(temperature.standard));
                 setText(find(card, '.t-std-n small'), temperature.unit || '°C');
@@ -102,9 +104,10 @@
             setStateClass(find(card, '.t-act'), 't-act', 't-' + state);
             setText(find(card, '.t-act-val b'), formatReading(temperature, status.on, 0));
             var pill = find(card, '.t-pill');
-            setStateClass(pill, 't-pill', 't-' + state);
-            setTrailingText(pill, isStopped(status) ? STOP_TEXT : resultLabel(state));
-            setIcon(pill, state === 'ng' ? 'fa-circle-xmark' : 'fa-circle-check');
+            var stopped = isStopped(status);
+            setStateClass(pill, 't-pill', stopped ? 't-stop' : 't-' + state);
+            setTrailingText(pill, stopped ? STOP_TEXT : resultLabel(state));
+            setIcon(pill, stopped ? 'fa-square' : state === 'ng' ? 'fa-circle-xmark' : 'fa-circle-check');
             card.classList.toggle('is-ng', state === 'ng');
         });
     }
@@ -117,33 +120,40 @@
     }
 
     function applyViscosity(tags) {
-        document.querySelectorAll('.v-tr').forEach(function (row) {
-            var machineNo = +row.dataset.machine;
-            var section = row.closest('.v-panel').dataset.section;
-            var actual = tags[tagKey(machineNo, section, METRIC.actual)];
-            var pressure = tags[tagKey(machineNo, section, METRIC.pressure)];
-            var standard = tags[tagKey(machineNo, section, METRIC.standard)];
-            var status = stageStatusOf(pressure, tags[tagKey(machineNo, 'Machine', METRIC.status)]);
-            var state = status.on ? resultStateOf(actual) : 'na';
-            var hasStandard = hasValue(standard);
-            var started = status.text === 'START';
-            var statusCell = find(row, '.v-st');
-            setStateClass(statusCell, 'v-cell v-st', started ? 'is-on' : status.text === STOP_TEXT ? 'is-off' : 'is-off is-na');
-            setTrailingText(statusCell, status.text);
-            setIcon(statusCell, started ? 'fa-circle-play' : 'fa-circle-stop');
-            setText(find(row, '.v-pressure b'), formatReading(pressure, status.on, 0));
-            setText(find(row, '.v-std b'), hasStandard ? formatFixed(standard.value, 1, true) : NO_VALUE);
-            setText(find(row, '.v-tol b'), actual && isNumber(actual.tolerance) ? '±' + formatFixed(actual.tolerance, 1, true) : NO_VALUE);
-            setStateClass(find(row, '.v-act'), 'v-cell v-act', 'is-' + state);
-            setText(find(row, '.v-act b'), formatReading(actual, status.on, 1, true));
-            var diff = showingNoData ? null : !status.on ? 0 : hasValue(actual) && hasStandard ? roundHalfUp(actual.value - standard.value, 1) : null;
-            setStateClass(find(row, '.v-diff'), 'v-cell v-diff', state === 'ng' ? 'is-ng' : '');
-            setText(find(row, '.v-diff .v-arrow'), diff > 0 ? '▲' : diff < 0 ? '▼' : '');
-            setText(find(row, '.v-diff b'), diff === null ? NO_VALUE : formatFixed(Math.abs(diff), 1, true));
-            var result = find(row, '.v-rs');
-            setStateClass(result, 'v-cell v-rs', 'is-' + state);
-            setTrailingText(result, resultLabel(state));
-            setIcon(result, state === 'ng' ? 'fa-circle-exclamation' : 'fa-circle-check');
+        document.querySelectorAll('.v-panel').forEach(function (panel) {
+            var section = panel.dataset.section;
+            var stageStandard = null;
+            var stageTolerance = null;
+            panel.querySelectorAll('.v-tr').forEach(function (row) {
+                var machineNo = +row.dataset.machine;
+                var actual = tags[tagKey(machineNo, section, METRIC.actual)];
+                var pressure = tags[tagKey(machineNo, section, METRIC.pressure)];
+                var standard = tags[tagKey(machineNo, section, METRIC.standard)];
+                var status = stageStatusOf(pressure, tags[tagKey(machineNo, 'Machine', METRIC.status)], actual);
+                var state = status.on ? resultStateOf(actual) : 'na';
+                var hasStandard = hasValue(standard);
+                var started = status.text === 'START';
+                var statusCell = find(row, '.v-st');
+                setStateClass(statusCell, 'v-cell v-st', started ? 'is-on' : status.text === STOP_TEXT ? 'is-off' : 'is-off is-na');
+                setTrailingText(statusCell, status.text);
+                setIcon(statusCell, started ? 'fa-circle-play' : 'fa-circle-stop');
+                row.classList.toggle('is-stop', status.text === STOP_TEXT);
+                row.classList.toggle('is-ng', state === 'ng');
+                if (hasStandard && !stageStandard) stageStandard = standard;
+                if (actual && isNumber(actual.tolerance) && stageTolerance === null) stageTolerance = actual.tolerance;
+                setStateClass(find(row, '.v-act'), 'v-cell v-act', 'is-' + state);
+                setText(find(row, '.v-act b'), formatReading(actual, status.on, 1, true));
+                var diff = showingNoData ? null : !status.on ? 0 : hasValue(actual) && hasStandard ? roundHalfUp(actual.value - standard.value, 1) : null;
+                setStateClass(find(row, '.v-diff'), 'v-cell v-diff', state === 'ng' ? 'is-ng' : '');
+                setText(find(row, '.v-diff .v-arrow'), diff > 0 ? '▲' : diff < 0 ? '▼' : '');
+                setText(find(row, '.v-diff b'), diff === null ? NO_VALUE : formatFixed(Math.abs(diff), 1, true));
+                var result = find(row, '.v-rs');
+                setStateClass(result, 'v-cell v-rs', 'is-' + state);
+                setTrailingText(result, resultLabel(state));
+                setIcon(result, state === 'ng' ? 'fa-circle-exclamation' : 'fa-circle-check');
+            });
+            setText(find(panel, '.v-std b'), stageStandard ? formatFixed(stageStandard.value, 1, true) : NO_VALUE);
+            setText(find(panel, '.v-tol b'), stageTolerance === null ? NO_VALUE : '±' + formatFixed(stageTolerance, 1, true));
         });
     }
 

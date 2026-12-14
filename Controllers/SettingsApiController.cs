@@ -2,6 +2,7 @@ using MetalCoreHMIOverview.Models.Dtos;
 using MetalCoreHMIOverview.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace MetalCoreHMIOverview.Controllers
 {
@@ -11,8 +12,13 @@ namespace MetalCoreHMIOverview.Controllers
     public class SettingsApiController : ControllerBase
     {
         private readonly ISettingsService _settings;
+        private readonly ILogger<SettingsApiController> _logger;
 
-        public SettingsApiController(ISettingsService settings) => _settings = settings;
+        public SettingsApiController(ISettingsService settings, ILogger<SettingsApiController> logger)
+        {
+            _settings = settings;
+            _logger = logger;
+        }
 
         [HttpGet("connections")]
         public async Task<ActionResult> Connections(CancellationToken ct) => Ok(await _settings.GetConnectionsAsync(ct));
@@ -82,6 +88,11 @@ namespace MetalCoreHMIOverview.Controllers
             catch (SettingsException ex)
             {
                 return BadRequest(new { error = ex.Message });
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogWarning(ex, "Không lưu được cài đặt vào database");
+                return BadRequest(new { error = "Không lưu được vào database, dữ liệu có thể bị trùng hoặc đã thay đổi. Hãy tải lại trang rồi thử lại." });
             }
         }
     }

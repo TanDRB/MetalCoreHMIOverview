@@ -330,7 +330,8 @@
             field('Mật khẩu', password),
             el('label', { class: 'cfg-check' }, [enabled, el('span', { text: 'Bật kết nối' })]),
             el('div', { class: 'cfg-actions' }, [
-1                   isNew ? null : el('button', { type: 'button', class: 'cfg-btn', text: 'Thêm kết nối khác', onclick: function () { state.selectedConnection = null; render(); } }),
+                el('button', { type: 'button', class: 'cfg-btn-primary', text: isNew ? 'Thêm kết nối' : 'Lưu', onclick: save }),
+                isNew ? null : el('button', { type: 'button', class: 'cfg-btn', text: 'Thêm kết nối khác', onclick: function () { state.selectedConnection = null; render(); } }),
                 isNew ? null : armedDelete('Xóa kết nối', function () {
                     state.selectedConnection = null;
                     run(api('DELETE', '/api/settings/connections/' + data.id), 'Đã xóa kết nối.');

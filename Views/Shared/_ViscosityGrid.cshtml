@@ -11,32 +11,26 @@
     {
         <section class="v-panel @stage.Key" data-section="@stage.Section">
             <header class="v-panel-head">
-                <i class="ico v-palette fa-solid fa-palette" aria-hidden="true"></i>
-                <h2>@stage.Title - <b>@stage.Product</b></h2>
-                <span class="v-badge">@Machines.Current.Count Machines</span>
+                <i class="ico v-palette fa-solid fa-spray-can-sparkles" aria-hidden="true"></i>
+                <h2>@stage.Title – <b>@stage.Product</b></h2>
+                <span class="v-badge"><i class="ico fa-solid fa-car-side" aria-hidden="true"></i>@Machines.Current.Count Machines</span>
             </header>
-            <div class="v-table" style="--rows:@Machines.Current.Count">
-                <div class="v-thead">
-                    <span>No.</span>
-                    <span>Status</span>
-                    <span>Pressure<small>(PPM)</small></span>
-                    <span>Tiêu chuẩn<small>(s)</small></span>
-                    <span>Dung sai<small>(s)</small></span>
-                    <span>Thực tế<small>(s)</small></span>
-                    <span>Diff.<small>(s)</small></span>
-                    <span>Kết quả</span>
-                </div>
+            <div class="v-standard">
+                <span class="v-std-item"><i class="ico fa-solid fa-bullseye" aria-hidden="true"></i>Tiêu chuẩn <span class="v-std"><b>--</b><small>s</small></span></span>
+                <span class="v-std-sep"></span>
+                <span class="v-std-item"><i class="ico fa-solid fa-arrows-left-right-to-line" aria-hidden="true"></i>Dung sai <span class="v-tol"><b>--</b><small>s</small></span></span>
+            </div>
+            <div class="v-table">
                 @foreach (var machine in Machines.Current)
                 {
                     var machineNo = machine.MachineNo;
                     <div class="v-tr" data-machine="@machineNo">
-                        <span class="v-cell v-no">@machineNo.ToString("00")</span>
-                        <span class="v-cell v-st is-off"><i class="ico fa-solid fa-circle-stop" aria-hidden="true"></i>OFFLINE</span>
-                        <span class="v-cell v-pressure"><span class="v-val"><b>--</b><small>PPM</small></span></span>
-                        <span class="v-cell v-std"><span class="v-val"><b>--</b></span></span>
-                        <span class="v-cell v-tol"><span class="v-val"><b>--</b></span></span>
-                        <span class="v-cell v-act is-na"><span class="v-val"><b>--</b></span></span>
-                        <span class="v-cell v-diff"><span class="v-val"><i class="v-arrow"></i><b>--</b></span></span>
+                        <div class="v-top">
+                            <span class="v-no">@machineNo.ToString("00")</span>
+                            <span class="v-cell v-st is-off"><i class="ico fa-solid fa-circle-stop" aria-hidden="true"></i>OFFLINE</span>
+                        </div>
+                        <span class="v-cell v-act is-na"><span class="v-val"><b>--</b><small>s</small></span></span>
+                        <span class="v-cell v-diff"><span class="v-val"><i class="v-arrow"></i><b>--</b><small>s</small></span></span>
                         <span class="v-cell v-rs is-na"><i class="ico fa-solid fa-circle-check" aria-hidden="true"></i>--</span>
                     </div>
                 }
