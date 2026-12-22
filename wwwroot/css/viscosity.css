@@ -14,13 +14,13 @@
 }
 
 .v-panel {
-    --accent: #d0122a;
-    --accent-dark: #a30e22;
-    --accent-light: #e8283f;
-    --tint: #fde8eb;
-    --tint-strong: #fbd3d9;
-    --edge: #f3b9c1;
-    --glow: rgba(208, 18, 42, .22);
+    --accent: #1d4ed8;
+    --accent-dark: #123596;
+    --accent-light: #2f6df0;
+    --tint: #e4eeff;
+    --tint-strong: #cfe0ff;
+    --edge: #b6d0fb;
+    --glow: rgba(37, 99, 235, .22);
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -30,16 +30,6 @@
     border-radius: 16px;
     background: linear-gradient(180deg, #ffffff 0%, #f8f9fc 100%);
     box-shadow: 0 8px 22px var(--glow);
-}
-
-.v-panel.s2 {
-    --accent: #1d4ed8;
-    --accent-dark: #123596;
-    --accent-light: #2f6df0;
-    --tint: #e4eeff;
-    --tint-strong: #cfe0ff;
-    --edge: #b6d0fb;
-    --glow: rgba(37, 99, 235, .22);
 }
 
 .v-panel-head {
@@ -342,8 +332,18 @@
     color: #4b5365;
 }
 
+.v-rs.is-ok,
+.v-rs.is-ng {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    justify-items: center;
+    gap: 0;
+}
+
 .v-rs .ico {
-    padding-right: .5em;
+    width: 100%;
+    text-align: center;
     border-right: 1px solid rgba(255, 255, 255, .55);
 }
 
