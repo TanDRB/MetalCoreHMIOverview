@@ -26,6 +26,7 @@ namespace MetalCoreHMIOverview.Services
     public class SettingsService : ISettingsService
     {
         private const int MaxMachineNo = 999;
+        private const int MaxPatternLength = 250;
 
         private readonly ISettingsRepository _repository;
         private readonly IOpcUaClientPool _clientPool;
@@ -88,6 +89,7 @@ namespace MetalCoreHMIOverview.Services
 
         public async Task<MachineDto> CreateMachineAsync(MachineInput input, CancellationToken ct = default)
         {
+            ValidateMachineName(input.Name);
             var machineNo = input.MachineNo ?? await _repository.NextMachineNoAsync(ct);
             if (machineNo < 1 || machineNo > MaxMachineNo) throw new SettingsException($"Số máy phải từ 1 đến {MaxMachineNo}.");
             if (await _repository.GetMachineAsync(machineNo, ct) != null) throw new SettingsException($"Máy số {machineNo} đã tồn tại.");
@@ -108,6 +110,7 @@ namespace MetalCoreHMIOverview.Services
 
         public async Task<MachineDto> UpdateMachineAsync(int machineNo, MachineInput input, CancellationToken ct = default)
         {
+            ValidateMachineName(input.Name);
             var machine = await _repository.GetMachineAsync(machineNo, ct) ?? throw new SettingsException("Không tìm thấy máy.");
             await RequireConnectionAsync(input.ConnectionId, ct);
             machine.Name = string.IsNullOrWhiteSpace(input.Name) ? DbSeeder.DefaultMachineName(machineNo) : input.Name.Trim();
@@ -185,6 +188,7 @@ namespace MetalCoreHMIOverview.Services
                 if (!templates.TryGetValue(key, out var pattern) || string.IsNullOrWhiteSpace(pattern)) throw new SettingsException($"Thiếu mẫu NodeId cho {key}.");
                 pattern = pattern.Trim();
                 if (!pattern.StartsWith("ns=", StringComparison.OrdinalIgnoreCase)) throw new SettingsException($"Mẫu NodeId của {key} phải bắt đầu bằng ns=.");
+                if (pattern.Length > MaxPatternLength) throw new SettingsException($"Mẫu NodeId của {key} quá dài (tối đa {MaxPatternLength} ký tự).");
                 if (!pattern.Contains("{N}")) throw new SettingsException($"Mẫu NodeId của {key} phải có {{N}} (số máy).");
                 var needsStage = key is TagTemplateKeys.Pressure or TagTemplateKeys.ViscosityActual or TagTemplateKeys.ViscosityStandard;
                 if (needsStage && !pattern.Contains("{S}")) throw new SettingsException($"Mẫu NodeId của {key} phải có {{S}} (công đoạn).");
@@ -222,9 +226,16 @@ namespace MetalCoreHMIOverview.Services
             await _machineCatalog.RefreshAsync(ct);
         }
 
+        private static void ValidateMachineName(string? name)
+        {
+            if (name?.Trim().Length > 100) throw new SettingsException("Tên máy quá dài (tối đa 100 ký tự).");
+        }
+
         private static void ValidateConnection(ConnectionInput input)
         {
             if (string.IsNullOrWhiteSpace(input.Name) || input.Name.Trim().Length > 100) throw new SettingsException("Tên kết nối không hợp lệ.");
+            if (input.Username?.Trim().Length > 100) throw new SettingsException("Tên đăng nhập Kepware quá dài (tối đa 100 ký tự).");
+            if (input.Password?.Length > 200) throw new SettingsException("Mật khẩu Kepware quá dài (tối đa 200 ký tự).");
             var endpoint = input.EndpointUrl?.Trim() ?? string.Empty;
             if (!endpoint.StartsWith("opc.tcp://", StringComparison.OrdinalIgnoreCase) || endpoint.Length > 300)
                 throw new SettingsException("Địa chỉ Kepware phải có dạng opc.tcp://địa-chỉ:cổng.");
